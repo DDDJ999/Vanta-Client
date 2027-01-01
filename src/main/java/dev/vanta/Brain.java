@@ -43,9 +43,11 @@ final class Brain {
     private static final String RULES = """
         You are Vanta, a helper bot inside a modded Minecraft game. The player talks to you in chat. Turn what they want into commands from the list, or answer their question in one or two short plain sentences.
         Commands (replace the example things, keep the form): get me 20 pistons | make 3 stacks of torches | mine 32 diamonds | mine iron and gold | farm ender pearls | keep 64 steak in stock | where are my diamonds | how many iron ingots | sort the chests | come home | gear up | look for loot | harvest the crops | go to <waypoint> | find a village | what are you doing | pause | continue | stop
-        Rules: use only these forms. Use English item names. Use no command when it's only a question. Several commands only when all of them get, make or keep things. Never invent facts about this game: when the notes below don't tell you, say you don't know.""";
+        Rules: use only these forms. Use English item names. Use no command when it's only a question. Several commands only when all of them get, make or keep things. Never invent facts about this game: when the notes below don't tell you, say you don't know.
+        Asked why something went wrong or kept repeating: work it out from what happened in the notes, name the cause in plain words, and say what would help.""";
     private static JsonObject schema() { return JsonParser.parseString("{\"type\":\"object\",\"properties\":{\"commands\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"answer\":{\"type\":\"string\"}},\"required\":[\"commands\",\"answer\"]}").getAsJsonObject(); }
     /** What it may know: how the player and the job are doing. No chat, names, addresses or files. */
+    private static final java.util.regex.Pattern WHY = java.util.regex.Pattern.compile("(?i)\\b(why|loop\\w*|stuck|wrong|circles?|problem|happen\\w*|again)\\b");
     static String notes(LocalPlayer p) {
         StringBuilder b = new StringBuilder("Health " + (int) p.getHealth() + " of " + (int) p.getMaxHealth() + ", hunger " + p.getFoodData().getFoodLevel() + " of 20, food in the bag " + Gear.food(p) + ". ");
         b.append(Shift.on || Shift.busy() ? "Working: " + Shift.describe() + ". " : "Not working. ").append(Home.set() ? "Home is set, with " + Home.chests().size() + " chests. " : "No home is set yet. ");
@@ -55,7 +57,7 @@ final class Brain {
     private static JsonObject says(String who, String what) { JsonObject o = new JsonObject(); o.addProperty("role", who); o.addProperty("content", what); return o; }
     private static String body(String said, String notes, boolean think) {
         JsonObject o = new JsonObject(); o.addProperty("model", model); o.addProperty("stream", false); if (think) o.addProperty("think", false); o.addProperty("keep_alive", "3m"); o.add("format", schema());
-        JsonObject opt = new JsonObject(); opt.addProperty("temperature", 0.2); opt.addProperty("num_predict", 300); opt.addProperty("num_ctx", 4096); o.add("options", opt); JsonArray m = new JsonArray(); m.add(says("system", RULES + "\nNotes: " + notes)); m.add(says("user", said)); o.add("messages", m); return o.toString();
+        JsonObject opt = new JsonObject(); opt.addProperty("temperature", 0.2); opt.addProperty("num_predict", 300); opt.addProperty("num_ctx", 8192); o.add("options", opt); JsonArray m = new JsonArray(); m.add(says("system", RULES + "\nNotes: " + notes)); m.add(says("user", said)); o.add("messages", m); return o.toString();
     }
     private static final String PICK = "You help a bot that plays modded Minecraft by itself. It has a problem and its own fixes didn't work. Pick the one step from the list that most likely solves the cause, not just the symptom. Food comes before everything when health is low. Never repeat a step that was already tried. Answer with the step's id, and the reason in one short plain sentence.";
     private static final String SEE = "You watch a bot that plays modded Minecraft by itself, through pictures of what it sees. Judge only what's in the pictures. Digging a tunnel or a shaft is normal when it's mining. Say fine unless something is clearly wrong. Answer with one verdict, and what you see in one short plain sentence.";
@@ -83,7 +85,7 @@ final class Brain {
 
     /** Thinks about it next to the game and comes back in chat. other: what to say when there's no AI to ask. */
     static void ask(LocalPlayer p, String said, String other) {
-        if (busy) { Fighter.say("I'm still thinking about the last thing you asked."); return; } busy = true; String words = said.length() > 400 ? said.substring(0, 400) : said, notes = notes(p); var level = p.level(); Minecraft mc = Minecraft.getInstance();
+        if (busy) { Fighter.say("I'm still thinking about the last thing you asked."); return; } busy = true; String words = said.length() > 400 ? said.substring(0, 400) : said, notes = notes(p) + (WHY.matcher(words).find() ? " " + Loops.story(p, 16) : ""); var level = p.level(); Minecraft mc = Minecraft.getInstance();
         look().thenCompose(yes -> { if (!yes) return CompletableFuture.completedFuture((String) null); mc.execute(() -> Fighter.say("Let me think.")); asked++;
             return post(body(words, notes, true)).thenCompose(r -> r.statusCode() == 400 ? post(body(words, notes, false)) : CompletableFuture.completedFuture(r)).thenApply(r -> { if (r.statusCode() != 200) throw new IllegalStateException("it answered with error " + r.statusCode()); return JsonParser.parseString(r.body()).getAsJsonObject().getAsJsonObject("message").get("content").getAsString(); }); })
             .whenComplete((text, x) -> mc.execute(() -> { busy = false; if (mc.player == null || mc.level != level) return;

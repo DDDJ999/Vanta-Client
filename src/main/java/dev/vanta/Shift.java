@@ -189,7 +189,7 @@ final class Shift {
         on = true; hops = batch = 0;
         if (!again) { dodges = 0; trips = escapes = Storage.stored = 0; startedAt = System.currentTimeMillis(); RunLog.haul.clear(); Trouble.fresh(p); Smith.reset(); Road.reset(); Care.reset(); Solve.reset(); Extras.reset(); Eta.reset(); homeless = trapped = lastStored = 0; deaths.clear(); dangers.clear(); }
         if (!again) { Pack.reset(); Cook.begin(); Stock.begin(); Goal.begin(); Clean.fresh(); kept = stocked = ""; } Pack.none = false; Loot.reset(again);
-        trash = fightFor = stuckDark = inGoo = 0; Guard.reset(); noTrash = false; trashMiss = 0; Dig.reset();
+        trash = fightFor = stuckDark = inGoo = 0; Guard.reset(); Loops.reset(); noTrash = false; trashMiss = 0; Dig.reset();
         RunLog.add("---- shift " + (again ? "resumed" : "started") + ": " + (hunt ? "farming " + Hunt.mobs() : craft ? "crafting" : pots == 3 ? "sorting the base" : pots == 4 ? "enchanting" : pots == 7 ? "cleaning out the chests" : pots == 8 ? "working for the colony" : pots == 5 ? "keeping things in stock" : pots == 6 ? "working on the goal" : pots > 0 ? "botany pots" : yard > 0 ? "the farm" : loot ? "looting" : list.size() + " kinds of blocks") + ", home " + Fighter.HOME_POS.get());
         skip.clear(); died = null; danger = false; note = "";
         work = origin = Home.Spot.of(p);
@@ -432,6 +432,7 @@ final class Shift {
         Home.Spot s = Home.Spot.of(p);
         if (resume) Waypoints.save("Vanta danger", new Home.Spot(s.dim(), s.pos().above(2)), 0xFF4040); // JourneyMap 6 keeps only one marker per block
         if (!on) { otherTrip = Trip.goal; otherJob = Trip.on() || !resume ? "" : BaritoneLink.job; if (!resume) otherTrip = null; }
+        if (resume && on) Eyes.picture().thenAccept(b -> Eyes.trouble(b, "fled: " + because)); // what danger looks like
         if (resume) Fighter.say("Danger: " + because + ". I marked the spot and I'm going home.");
         leave(p, because);
     }
@@ -650,6 +651,7 @@ final class Shift {
         }
         // Baritone goes for the nearest ore, which can lead it straight back
         if (tick % 40 == 0 && Trouble.close(Home.Spot.of(p))) { hops++; dodges++; note = "keeping away from trouble"; int far = 64 * Math.min(dodges, 5); roam(p, dodges % 2 == 0 ? Trouble.aside(p, far, dodges % 4 == 0) : Trouble.away(p, far), 1200 + far * 10); return true; }
+        if (tick % 40 == 20 && Loops.up(p)) return true;
         if (Dig.claimed()) { moveOn(p, "The blocks here keep coming back, so this is probably someone's claim"); return true; }
         if (p.hasEffect(MobEffects.DIG_SLOWDOWN) && Dig.sinceMined > 400) { Dig.sinceMined = 0; moveOn(p, "I have Mining Fatigue here and can't dig"); return true; }
         if (tick % 10 == 0 && Fighter.RADIUS.get() > 0 && origin != null && origin.here(p) && far(p.blockPosition()) > Fighter.RADIUS.get() + 4) {
@@ -856,7 +858,7 @@ final class Shift {
     /** Out of a cave, to daylight a little way off */
     static boolean surface(LocalPlayer p) {
         if (!p.level().dimensionType().hasSkyLight() || p.level().dimensionType().hasCeiling()) return false; BlockPos best = null;
-        for (int r = 0; r <= 32 && best == null; r += 8) for (int i = 0; i < 8 && best == null; i++) { BlockPos q = p.blockPosition().offset((int) (Math.cos(i * Math.PI / 4) * r), 0, (int) (Math.sin(i * Math.PI / 4) * r)); if (!p.level().isLoaded(q)) continue; BlockPos top = p.level().getHeightmapPos(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, q); if (p.level().getFluidState(top.below()).isEmpty() && !Base.inside(p.level(), top)) best = top; }
+        for (int r = 0; r <= 32 && best == null; r += 8) for (int i = 0; i < 8 && best == null; i++) { BlockPos q = p.blockPosition().offset((int) (Math.cos(i * Math.PI / 4) * r), 0, (int) (Math.sin(i * Math.PI / 4) * r)); if (!p.level().isLoaded(q)) continue; BlockPos top = q.atY(Loops.ground(p.level(), q.getX(), q.getZ())); if (p.level().getFluidState(top.below()).isEmpty() && !Base.inside(p.level(), top)) best = top; }
         if (best == null || best.getY() - p.getY() < 6) return false; note = "going up to the surface"; detour(best, 2400); return true;
     }
     /** Digging by hand gets nowhere: home for a pickaxe, or to make one. At most every three minutes. */

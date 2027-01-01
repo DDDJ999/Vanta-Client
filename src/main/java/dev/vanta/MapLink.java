@@ -51,7 +51,7 @@ final class MapLink {
     /** The height only counts where the land has loaded. */
     private static BlockPos ground(BlockPos b) {
         var p = Minecraft.getInstance().player; if (!p.level().hasChunk(b.getX() >> 4, b.getZ() >> 4)) return new BlockPos(b.getX(), p.getBlockY(), b.getZ());
-        return p.level().dimensionType().hasCeiling() ? new BlockPos(b.getX(), p.getBlockY(), b.getZ()) : p.level().getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, b);
+        return p.level().dimensionType().hasCeiling() ? new BlockPos(b.getX(), p.getBlockY(), b.getZ()) : b.atY(Loops.ground(p.level(), b.getX(), b.getZ()));
     }
     static void go(BlockPos b) {
         var p = Minecraft.getInstance().player; if (p == null) return;

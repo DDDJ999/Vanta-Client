@@ -39,7 +39,7 @@ final class Solve {
     private static boolean ask(LocalPlayer p, String key, Case c, String problem, List<Way> all) {
         long now = System.currentTimeMillis(); if (trying != null && trying.key.equals(key)) settle(false); if (now - c.at > 2 * AGAIN) { c.asked = 0; } c.tried.values().removeIf(t -> now - t > AGAIN);
         List<Way> ways = all.stream().filter(w -> w.id.equals("stop") || !c.tried.containsKey(w.id)).toList(); if (ways.stream().allMatch(w -> w.id.equals("stop"))) return false;
-        StringBuilder b = new StringBuilder("Problem: ").append(problem).append("\nSituation: ").append(Brain.notes(p)).append(' ').append(around(p));
+        StringBuilder b = new StringBuilder("Problem: ").append(problem).append("\nSituation: ").append(Brain.notes(p)).append(' ').append(around(p)).append(' ').append(Loops.story(p, 10));
         if (!c.tried.isEmpty()) b.append("\nAlready tried for this, and the problem came back: ").append(String.join(", ", c.tried.keySet())).append('.');
         b.append("\nPossible steps:"); for (Way w : ways) b.append("\n- ").append(w.id).append(": ").append(w.about);
         open = key; since = c.at = now; c.asked++; thinking = true; failed = false; answer = null; int mine = ++round; c.why = problem;

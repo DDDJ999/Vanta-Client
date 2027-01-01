@@ -21,7 +21,7 @@ final class Guard {
     private static int rest, step, old = -1; private static final Deque<BlockPos> todo = new ArrayDeque<>();
     static int walls;
 
-    static void reset() { mine.clear(); todo.clear(); rest = 0; old = -1; }
+    static void reset() { mine.clear(); gone.clear(); leave = 0; todo.clear(); rest = 0; old = -1; }
 
     /** Mobs that could come for the player, seen or not. */
     static List<LivingEntity> near(LocalPlayer p, double r) { return p.level().getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(r, r * 0.6, r), e -> e != p && Fighter.hostile(e)); }
@@ -132,19 +132,22 @@ final class Guard {
     // ---------------------------------------------------------------- and away again
 
     /** The blocks it put up against arrows. Out in the open they'd stay there for good. */
-    private static final Set<BlockPos> mine = new LinkedHashSet<>(); private static int quiet, spent; static int tidied;
+    private static final Set<BlockPos> mine = new LinkedHashSet<>(); private static int quiet, spent; static int tidied; private static final Map<BlockPos, Long> gone = new HashMap<>(); private static long leave;
     /** What it climbed up on: once nothing it's after is left around here, that goes as well */
     private static void tower(LocalPlayer p) {
+        long now = System.currentTimeMillis(); gone.values().removeIf(t -> now - t > 90_000); if (now < leave) return;
+        for (BlockPos b : gone.keySet()) if (Gear.BUILDING.contains(p.level().getBlockState(b).getBlock().asItem())) { gone.clear(); mine.clear(); leave = now + 5 * 60_000; RunLog.add("Baritone still needs the blocks I was clearing away, so I'm leaving them"); return; } // or they'd put it there and take it away for ever
+        if (BaritoneLink.path().stream().anyMatch(q -> q.closerThan(p.blockPosition(), 7) && q.getY() > p.getBlockY() + 1)) return; // it's still climbing
         List<BlockPos> l = new ArrayList<>(); for (BlockPos b : BlockPos.betweenClosed(p.blockPosition().offset(-4, -4, -4), p.blockPosition().offset(4, 4, 4))) if (Base.own(b) && Gear.BUILDING.contains(p.level().getBlockState(b).getBlock().asItem())) l.add(b.immutable()); if (l.isEmpty()) return;
         List<net.minecraft.world.level.block.Block> want = Gear.blocks(Shift.list()); for (BlockPos b : BlockPos.betweenClosed(p.blockPosition().offset(-7, -5, -7), p.blockPosition().offset(7, 9, 7))) if (want.contains(p.level().getBlockState(b).getBlock())) return;
         if (mine.isEmpty()) spent = 400; mine.addAll(l); // five seconds at most
     }
     static boolean tidy(LocalPlayer p) {
         if (p.tickCount % 20 == 0 && Shift.on && !Shift.build && !Shift.hunt) tower(p); if (mine.isEmpty()) return false; var l = p.level(); mine.removeIf(b -> l.getBlockState(b).canBeReplaced() || !Gear.BUILDING.contains(l.getBlockState(b).getBlock().asItem()) || b.distToCenterSqr(p.position()) > 144);
-        if (mine.isEmpty()) return false; if (p.getBlockY() < l.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, p.getBlockX(), p.getBlockZ()) - 8 || ++spent > 500) { mine.clear(); return false; } // nobody minds down in a cave
+        if (mine.isEmpty()) return false; if (p.getBlockY() < Loops.ground(l, p.getBlockX(), p.getBlockZ()) - 8 || ++spent > 500) { mine.clear(); return false; } // nobody minds down in a cave
         BlockPos best = null; double top = 1e9; for (BlockPos b : mine) { double d = p.getEyePosition().distanceTo(Vec3.atCenterOf(b)); if (d < top) { top = d; best = b; } } if (top > 4.6) return false;
         if (!l.getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(18, 8, 18), e -> e != p && Fighter.hostile(e)).isEmpty()) { quiet = 0; return false; } if (++quiet < 20) return true;
         BlockState s = l.getBlockState(best); int at = p.getInventory().selected; float v = p.getInventory().getItem(at).getDestroySpeed(s); for (int i = 0; i < 9; i++) { ItemStack x = p.getInventory().getItem(i); if (Gear.works(x) && x.getDestroySpeed(s) > v) { v = x.getDestroySpeed(s); at = i; } } if (p.getInventory().selected != at) { p.getInventory().selected = at; return true; }
-        Base.allow(best); Fighter.look(p, Vec3.atCenterOf(best)); Minecraft.getInstance().gameMode.continueDestroyBlock(best, Direction.UP); p.swing(InteractionHand.MAIN_HAND); if (l.getBlockState(best).isAir()) { mine.remove(best); tidied++; } return true;
+        Base.allow(best); Fighter.look(p, Vec3.atCenterOf(best)); Minecraft.getInstance().gameMode.continueDestroyBlock(best, Direction.UP); p.swing(InteractionHand.MAIN_HAND); if (l.getBlockState(best).isAir()) { mine.remove(best); gone.put(best.immutable(), System.currentTimeMillis()); tidied++; } return true;
     }
 }

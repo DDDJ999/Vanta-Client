@@ -11,7 +11,7 @@ final class Rut {
     static void reset() { been.clear(); digs = 0; }
     static void newWorld() { reset(); times = 0; }
     /** What counts as getting something done: a kill, or anything more or less in the bag */
-    private static int done(LocalPlayer p) { int n = Fighter.kills * 1000; for (int i = 0; i < 36; i++) { ItemStack s = p.getInventory().getItem(i); n = n * 31 + (s.isEmpty() ? 0 : s.getItem().hashCode() * 7 + s.getCount()); } return n; }
+    private static int done(LocalPlayer p) { int n = Fighter.kills * 1000; boolean rubble = Gear.blocks(Shift.list()).stream().anyMatch(b -> Gear.BUILDING.contains(b.asItem()) || b == net.minecraft.world.level.block.Blocks.DEEPSLATE || b == net.minecraft.world.level.block.Blocks.GRASS_BLOCK); /* dirt put down and picked up again is no progress */ for (int i = 0; i < 36; i++) { ItemStack s = p.getInventory().getItem(i); if (Gear.BUILDING.contains(s.getItem()) && !rubble) s = ItemStack.EMPTY; n = n * 31 + (s.isEmpty() ? 0 : s.getItem().hashCode() * 7 + s.getCount()); } return n; }
     static boolean tick(LocalPlayer p) {
         if (!Shift.on || Shift.state != Shift.State.WORK || Shift.build && !Shift.craft || Shift.yard > 0 || Fighter.held || Hunt.waits() || Shift.pots > 0) { reset(); return false; }
         if (p.tickCount % 20 != 7) return false; int now = done(p); if (now != had || Fighter.fighting) { had = now; reset(); return false; }

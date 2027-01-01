@@ -247,7 +247,9 @@ final class Craft {
             Pool q2 = q.over(); Map<Item, Integer> l2 = new LinkedHashMap<>(); List<Step> s2 = new ArrayList<>(); double c = make(x, k, q2, s2, l2, path, depth + 1); if (!l2.isEmpty()) continue;
             cost += c; q.keep(q2); s.addAll(s2); bits.add(new Bit(x, k)); if ((rest -= k) == 0) return cost;
         }
-        cost += make(order.get(0), rest, q, s, l, path, depth + 1); bits.add(new Bit(order.get(0), rest)); return cost;
+        // the rest has to come from outside: the sort that's easiest to get, not more of the odd one that happens to lie around
+        Item get = order.get(0); for (Item x : order) if (price(x) < 0.7 * price(get)) get = x;
+        cost += make(get, rest, q, s, l, path, depth + 1); bits.add(new Bit(get, rest)); return cost;
     }
     /** At least so many of this can be made straight from what's there. A quick guess, planning it properly comes after. */
     private static int could(Item i, Pool pool, Set<Item> path) {

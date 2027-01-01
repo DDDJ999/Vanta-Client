@@ -42,3 +42,10 @@ Classes ending in `Test` play through a job in a real game. They're left out of 
 ## Branches
 
 Work on a branch of your own and open a pull request into `main`.
+
+## New in 4.0.2.8
+
+- `Loops.java`: counts how often each helper pauses Baritone. Eight times in 45 seconds on the same few blocks and that helper is left out for 5 minutes (never eating, fighting or putting out fire). `story()` tells the last minutes without places, for `vanta why`, `vanta ask why ...` and `Solve`.
+- Heights: the server never sends `MOTION_BLOCKING_NO_LEAVES`, so that always reads as the bottom of the world on a client. Use `Loops.ground()`.
+- `Guard.tower()` no longer clears away blocks Baritone puts back or is still climbing on.
+- Hay, logs, crops and flowers are looked for from the surface, not from deep caves.

@@ -89,6 +89,7 @@ public class StrictTest {
 
     static void planner(net.minecraft.client.player.LocalPlayer p) {
         Craft.Plan a = Craft.plan(p, Items.STICK, 4, new HashMap<>(Map.of(Items.OAK_PLANKS, 1, Items.BIRCH_PLANKS, 1))); check(a.lack.isEmpty() && a.steps.size() == 1, "V3-03 sticks from one oak and one birch plank: " + a.lack);
+        a = Craft.plan(p, Items.STONE_PICKAXE, 1, new HashMap<>(Map.of(Items.COBBLED_DEEPSLATE, 1, Items.STICK, 8, Items.CRAFTING_TABLE, 1))); check(a.lack.equals(Map.of(Items.COBBLESTONE, 2)), "one odd deepslate at home: the rest is plain cobblestone: " + a.lack);
         Map<Item, Integer> wood = Map.of(Items.OAK_LOG, 1, Items.BIRCH_LOG, 1, Items.CHERRY_PLANKS, 3, Items.CRAFTING_TABLE, 1); a = Craft.plan(p, Items.CHEST, 1, new HashMap<>(wood)); check(a.lack.isEmpty() && follow(a, wood, Items.CHEST, 1) == null, "V3-03 a chest from two sorts of logs and some planks: " + a.lack + " " + follow(a, wood, Items.CHEST, 1));
         a = Craft.plan(p, Items.SPRUCE_SLAB, 6, new HashMap<>(Map.of(Items.OAK_LOG, 64))); check(a.lack.keySet().stream().allMatch(i -> i == Items.SPRUCE_LOG || i == Items.SPRUCE_PLANKS) && !a.lack.isEmpty(), "spruce slabs still need spruce: " + a.lack);
         a = Craft.plan(p, Items.STICK, 2_000_000_000, new HashMap<>()); check(a.steps.stream().allMatch(s -> s.times() > 0) && (!a.lack.isEmpty()), "V3-15 an absurd number isn't called done: " + a.lack);

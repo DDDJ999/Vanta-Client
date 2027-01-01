@@ -55,7 +55,7 @@ final class Dig {
         else if (on != null && p.level().getBlockState(on).isAir()) { on = null; done = 0; }
         fresh = false;
         while (!broken.isEmpty() && tick - broken.peekFirst().at > 80) broken.removeFirst();
-        for (var i = broken.iterator(); i.hasNext(); ) { Broken b = i.next(); if (tick - b.at > 4 && p.level().getBlockState(b.pos) == b.was) { i.remove(); returned++; lastReturn = tick; mined--; } }
+        for (var i = broken.iterator(); i.hasNext(); ) { Broken b = i.next(); if (Base.own(b.pos)) { if (tick - b.at > 4) i.remove(); continue; } if (tick - b.at > 4 && p.level().getBlockState(b.pos) == b.was) { i.remove(); returned++; lastReturn = tick; mined--; } }
         if (tick - lastReturn > 1200) returned = 0;
     }
     /** Several blocks in a row came back after breaking, as they do in somebody's claim. */

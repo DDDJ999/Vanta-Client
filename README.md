@@ -8,7 +8,7 @@ Vanta plays on while you're away: it mines with Baritone, fights, eats, crafts, 
 
 | | |
 |---|---|
-| Version | 4.0.2.7 |
+| Version | 4.0.2.8 |
 | Minecraft | 1.21.1 |
 | Loader | NeoForge 21.1.100 or newer |
 | Java | 21 |
@@ -19,9 +19,9 @@ It's client-only, so the server doesn't need it. JourneyMap, JEI, FTB Ultimine, 
 
 ## Status
 
-In development. 4.0.2.7 passed most of its tests in a small test game and hasn't been played in the full modpack yet.
+In development. 4.0.2.8 passed most of its tests in a small test game and hasn't been played in the full modpack yet.
 
-New in 4.0.2.7:
+New in 4.0.2.8:
 
 - When it's stuck or about to give up, it asks the AI on your own PC (Ollama) which step to try next. The AI can only pick from a list of steps that are possible right then.
 - Every few minutes that AI compares a small picture of the world with good examples. A model that can see is needed, such as `qwen3.5:4b`.

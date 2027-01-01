@@ -135,7 +135,7 @@ final class Fighter {
         COOKED = b.comment("Farming: meat should end up cooked, with Fire Aspect, flint and steel or the furnace at home").define("farmCooked", false);
         AI = b.comment("Ask your own local AI (Ollama) what you mean when plain words in chat aren't enough. Nothing goes to the internet").define("localAi", true);
         AI_SOLVE = b.comment("When stuck or about to give up, ask your own local AI which step to try next. It can only pick from a list").define("localAiSolves", true);
-        LOOK = b.comment("Every how many minutes the local AI compares a small picture of the world with good examples. Needs a model that can see, such as qwen3.5:4b. 0 = no pictures").defineInRange("pictureMinutes", 5, 0, 120);
+        LOOK = b.comment("Every how many minutes the local AI compares a small picture of the world with good examples. Needs a model that can see, such as qwen3.5:4b. 0 = no pictures").defineInRange("pictureMinutes", 2, 0, 120);
         AI_URL = b.comment("Where Ollama runs. Only this PC or an address in your own network").define("localAiAddress", "http://127.0.0.1:11434");
         AI_MODEL = b.comment("Which model to use, such as qwen3:8b. Empty: picks one").define("localAiModel", "");
         SWIM = b.comment("Swim properly over longer stretches of water, instead of paddling along on top").define("swim", true);
@@ -294,6 +294,7 @@ final class Fighter {
             LocalPlayer p = Minecraft.getInstance().player;
             if (Shift.on || Shift.busy()) say("I'm " + Shift.describe() + "." + (RunLog.recent.isEmpty() ? "" : " Last: " + RunLog.recent.peekFirst().text()));
             say(!BaritoneLink.working() && !paused ? "Baritone isn't doing anything right now." : "Best guess if it's stuck: " + Unstick.explain(p, Unstick.cause(p)) + ".");
+            if (Brain.on()) Brain.ask(p, "Why does it look like you are stuck or going round in circles, and what would help?", "My AI can't be asked right now: " + Brain.status + ".");
             return 1;
         }));
         root.then(Commands.literal("goto").then(Commands.argument("waypoint", com.mojang.brigadier.arguments.StringArgumentType.greedyString())
@@ -342,7 +343,7 @@ final class Fighter {
 
     static void setPause(boolean want) {
         if (want == paused) return;
-        if (want) { if (!BaritoneLink.working()) return; paused = true; BaritoneLink.command("pause"); }
+        if (want) { if (!BaritoneLink.working()) return; paused = true; Loops.cut(Minecraft.getInstance().player, doing); BaritoneLink.command("pause"); }
         else { paused = false; BaritoneLink.command("resume"); }
     }
 
@@ -473,18 +474,18 @@ final class Fighter {
             return;
         }
         if (!blocked && !held && Hunger.cake(p)) { doing = "eating cake"; setPause(true); return; }
-        if (!held && shift && Shift.state == Shift.State.WORK && !Shift.loot && !blocked && Guard.wall(p)) { doing = "walling in"; setPause(true); return; }
+        if (!held && shift && Shift.state == Shift.State.WORK && !Shift.loot && !blocked && Loops.may("walling in") && Guard.wall(p)) { doing = "walling in"; setPause(true); return; }
         if (held) {
             if (!working && !Trip.on() && !shift) held = false;
             else { doing = "paused"; if (BaritoneLink.working()) setPause(true); return; }
         }
-        if (!held && !blocked && Shift.on && Shift.state == Shift.State.WORK && !Shift.build && Guard.tidy(p)) { doing = "tidying up"; setPause(true); return; }
+        if (!held && !blocked && Shift.on && Shift.state == Shift.State.WORK && !Shift.build && Loops.may("tidying up") && Guard.tidy(p)) { doing = "tidying up"; setPause(true); return; }
         if (!held && !blocked && Shift.on && Shift.state == Shift.State.WORK && !fighting && Gear.free(p) < 14 && Gear.merge(p)) { doing = "tidying the bag"; return; }
-        if (!held && Shift.on && Mend.tick(p)) { doing = "putting worn tools together"; setPause(true); return; }
-        if (!blocked && Shift.on && Extras.wear(p)) { doing = "putting something on"; setPause(true); return; }
+        if (!held && Shift.on && Loops.may("putting worn tools together") && Mend.tick(p)) { doing = "putting worn tools together"; setPause(true); return; }
+        if (!blocked && Shift.on && Loops.may("putting something on") && Extras.wear(p)) { doing = "putting something on"; setPause(true); return; }
         if (Trip.wantsRest(p)) { doing = "resting"; setPause(true); return; }
         if (!blocked && Swim.tick(p)) { doing = "swimming"; setPause(true); return; }
-        if (!blocked && !held && UNSTICK.get() && Shore.tick(p)) { doing = "swimming to the bank"; setPause(true); return; }
+        if (!blocked && !held && UNSTICK.get() && Loops.may("swimming to the bank") && Shore.tick(p)) { doing = "swimming to the bank"; setPause(true); return; }
         if (paused && !Unstick.busy() && !Mix.busy()) setPause(false);
         if (Starter.busy() && Starter.tick(p)) { doing = Starter.describe(); if (Starter.step == Starter.Step.WOOD) Unstick.tick(p); return; }
         if (Stones.busy() && Stones.tick(p)) { doing = Stones.describe(); return; }
