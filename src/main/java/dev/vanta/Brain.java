@@ -1,0 +1,80 @@
+package dev.vanta;
+
+import com.google.gson.*;
+import java.net.*;
+import java.net.http.*;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.item.ItemStack;
+
+/** The player's own AI (Ollama), on this PC or in the house, for what Vanta's plain words don't cover. It can only answer, or pick from the things a player could say to Vanta. Nothing goes to the internet. */
+final class Brain {
+    private static final HttpClient WEB = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).version(HttpClient.Version.HTTP_1_1).build();
+    /** The smaller ones first: the game needs the graphics card too. */
+    private static final List<String> LIKED = List.of("qwen3:8b", "qwen3:4b", "qwen2.5:7b", "llama3.1:8b", "qwen2.5-coder:7b", "deepseek-r1:8b", "qwen3:14b", "qwen2.5-coder:14b", "deepseek-r1:14b");
+    static volatile String status = "not looked yet"; private static volatile String model = ""; private static volatile long looked; private static volatile boolean busy; static int asked;
+
+    /** Only this PC or an address inside the house. */
+    static URI base() {
+        try { URI u = URI.create(Fighter.AI_URL.get().trim().replaceAll("/+$", "")); String h = u.getHost(); if (h == null || !"http".equals(u.getScheme()) || u.getUserInfo() != null) return null;
+            if (h.equals("localhost") || h.equals("[::1]")) return u; if (!h.matches("\\d{1,3}(\\.\\d{1,3}){3}")) return null; InetAddress a = InetAddress.getByName(h); return a.isLoopbackAddress() || a.isSiteLocalAddress() ? u : null;
+        } catch (IllegalArgumentException | UnknownHostException e) { return null; }
+    }
+    static boolean on() { return Fighter.AI.get(); }
+
+    /** Finds out whether it's there and which model to use. */
+    static CompletableFuture<Boolean> look() {
+        if (!on()) { status = "off"; return CompletableFuture.completedFuture(false); } URI u = base(); if (u == null) { status = "that address isn't on this PC or in your house"; return CompletableFuture.completedFuture(false); }
+        if (System.currentTimeMillis() - looked < 30_000 && !model.isEmpty()) return CompletableFuture.completedFuture(true); looked = System.currentTimeMillis();
+        return WEB.sendAsync(HttpRequest.newBuilder(u.resolve("/api/tags")).timeout(Duration.ofSeconds(5)).build(), HttpResponse.BodyHandlers.ofString()).thenApply(r -> {
+            List<String> l = new ArrayList<>(); for (JsonElement e : JsonParser.parseString(r.body()).getAsJsonObject().getAsJsonArray("models")) l.add(e.getAsJsonObject().get("name").getAsString());
+            model = choose(l, Fighter.AI_MODEL.get().trim()); status = model.isEmpty() ? "Ollama runs, but has no model yet" : "ready, " + model; return !model.isEmpty();
+        }).exceptionally(x -> { model = ""; status = "Ollama isn't running on this PC"; return false; });
+    }
+    static String choose(List<String> have, String want) {
+        if (!want.isEmpty()) for (String s : have) if (s.equals(want) || s.equals(want + ":latest")) return s; for (String s : LIKED) if (have.contains(s)) return s;
+        return have.stream().filter(s -> !s.contains("embed")).findFirst().orElse("");
+    }
+
+    private static final String RULES = """
+        You are Vanta, a helper bot inside a modded Minecraft game. The player talks to you in chat. Turn what they want into commands from the list, or answer their question in one or two short plain sentences.
+        Commands (replace the example things, keep the form): get me 20 pistons | make 3 stacks of torches | mine 32 diamonds | mine iron and gold | farm ender pearls | keep 64 steak in stock | where are my diamonds | how many iron ingots | sort the chests | come home | gear up | look for loot | harvest the crops | go to <waypoint> | find a village | what are you doing | pause | continue | stop
+        Rules: use only these forms. Use English item names. Use no command when it's only a question. Several commands only when all of them get, make or keep things. Never invent facts about this game: when the notes below don't tell you, say you don't know.""";
+    private static JsonObject schema() { return JsonParser.parseString("{\"type\":\"object\",\"properties\":{\"commands\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"answer\":{\"type\":\"string\"}},\"required\":[\"commands\",\"answer\"]}").getAsJsonObject(); }
+    /** What it may know: how the player and the job are doing. No chat, names, addresses or files. */
+    static String notes(LocalPlayer p) {
+        StringBuilder b = new StringBuilder("Health " + (int) p.getHealth() + " of " + (int) p.getMaxHealth() + ", hunger " + p.getFoodData().getFoodLevel() + " of 20, food in the bag " + Gear.food(p) + ". ");
+        b.append(Shift.on || Shift.busy() ? "Working: " + Shift.describe() + ". " : "Not working. ").append(Home.set() ? "Home is set, with " + Home.chests().size() + " chests. " : "No home is set yet. ");
+        if (!Unstick.last.isEmpty()) b.append("Last time stuck because: ").append(Unstick.last).append(". "); if (BaritoneLink.onPause()) b.append("Baritone is paused. ");
+        Map<String, Integer> bag = new LinkedHashMap<>(); for (ItemStack s : p.getInventory().items) if (!s.isEmpty()) bag.merge(Craft.name(s.getItem()), s.getCount(), Integer::sum); StringJoiner j = new StringJoiner(", "); bag.entrySet().stream().limit(24).forEach(e -> j.add(e.getValue() + " " + e.getKey())); return b + "In the bag: " + (bag.isEmpty() ? "nothing" : j) + ".";
+    }
+    private static JsonObject says(String who, String what) { JsonObject o = new JsonObject(); o.addProperty("role", who); o.addProperty("content", what); return o; }
+    private static String body(String said, String notes, boolean think) {
+        JsonObject o = new JsonObject(); o.addProperty("model", model); o.addProperty("stream", false); if (think) o.addProperty("think", false); o.addProperty("keep_alive", "3m"); o.add("format", schema());
+        JsonObject opt = new JsonObject(); opt.addProperty("temperature", 0.2); opt.addProperty("num_predict", 300); opt.addProperty("num_ctx", 4096); o.add("options", opt); JsonArray m = new JsonArray(); m.add(says("system", RULES + "\nNotes: " + notes)); m.add(says("user", said)); o.add("messages", m); return o.toString();
+    }
+    private static CompletableFuture<HttpResponse<String>> post(String body) { return WEB.sendAsync(HttpRequest.newBuilder(base().resolve("/api/chat")).timeout(Duration.ofSeconds(90)).header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8)).build(), HttpResponse.BodyHandlers.ofString()); }
+
+    /** Thinks about it next to the game and comes back in chat. other: what to say when there's no AI to ask. */
+    static void ask(LocalPlayer p, String said, String other) {
+        if (busy) { Fighter.say("I'm still thinking about the last thing you asked."); return; } busy = true; String words = said.length() > 400 ? said.substring(0, 400) : said, notes = notes(p); var level = p.level(); Minecraft mc = Minecraft.getInstance();
+        look().thenCompose(yes -> { if (!yes) return CompletableFuture.completedFuture((String) null); mc.execute(() -> Fighter.say("Let me think.")); asked++;
+            return post(body(words, notes, true)).thenCompose(r -> r.statusCode() == 400 ? post(body(words, notes, false)) : CompletableFuture.completedFuture(r)).thenApply(r -> { if (r.statusCode() != 200) throw new IllegalStateException("it answered with error " + r.statusCode()); return JsonParser.parseString(r.body()).getAsJsonObject().getAsJsonObject("message").get("content").getAsString(); }); })
+            .whenComplete((text, x) -> mc.execute(() -> { busy = false; if (mc.player == null || mc.level != level) return;
+                if (x != null) { looked = 0; RunLog.add("The local AI didn't answer: " + x); Fighter.say("My AI didn't answer in time. " + other); return; } if (text == null) { Fighter.say(other); return; }
+                try { Fighter.say(act(mc.player, text, other)); } catch (RuntimeException | LinkageError e) { Report.crashed(e); Fighter.say(other); } }));
+    }
+    private static final java.util.regex.Pattern MANY = java.util.regex.Pattern.compile("^(?:get|make|craft|keep|bring|cook)\\b.*"), MAY = java.util.regex.Pattern.compile("^(?:get|make|craft|keep|bring|cook|mine|farm|hunt|where|how many|sort|come home|gear up|look for loot|harvest|go to|find|what are you doing|pause|continue|stop)\\b.*");
+    /** Does what came back, as if the player had said it, but only the harmless kinds of things. */
+    static String act(LocalPlayer p, String text, String other) {
+        String t = text.replaceAll("(?s)<think>.*?</think>", "").trim(); int a = t.indexOf('{'), z = t.lastIndexOf('}'); if (a < 0 || z < a) return other; JsonObject o; try { o = JsonParser.parseString(t.substring(a, z + 1)).getAsJsonObject(); } catch (JsonParseException | IllegalStateException e) { return other; }
+        List<String> l = new ArrayList<>(); if (o.get("commands") instanceof JsonArray c) for (JsonElement e : c) if (e.isJsonPrimitive()) { String s = e.getAsString().trim().toLowerCase(Locale.ROOT); if (s.length() < 120 && MAY.matcher(s).matches()) l.add(s); }
+        if (l.size() > 1 && !l.stream().allMatch(s -> MANY.matcher(s).matches())) l = l.subList(0, 1); if (l.size() > 5) l = l.subList(0, 5);
+        String said = o.get("answer") instanceof JsonPrimitive q ? q.getAsString().replaceAll("[\\p{Cntrl}\u00a7]+", " ").trim() : ""; if (said.length() > 300) said = said.substring(0, 300) + "..."; if (l.isEmpty()) return said.isEmpty() ? other : said;
+        StringBuilder b = new StringBuilder(); for (String s : l) { RunLog.add("The local AI understood: " + s); b.append(b.isEmpty() ? "" : " ").append(Talk.hear(p, s)); } return b.toString();
+    }
+}

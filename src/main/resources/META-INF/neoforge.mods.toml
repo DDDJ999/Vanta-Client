@@ -1,0 +1,20 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="MIT"
+[[mods]]
+modId="vanta"
+version="4.0.2.6"
+displayName="Vanta"
+description='''Client-side. A bot that works while you are away: mines with Baritone, fights, eats, unloads at home and gets out of trouble. Press End or type /vanta.'''
+[[dependencies.vanta]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.100,)"
+ordering="NONE"
+side="CLIENT"
+[[dependencies.vanta]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1,1.21.2)"
+ordering="NONE"
+side="CLIENT"

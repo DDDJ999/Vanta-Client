@@ -1,0 +1,16 @@
+plugins { id 'java'; id 'net.neoforged.moddev' version '2.0.152' }
+version='4.0.2.6'; group='dev.vanta'
+base { archivesName='vanta-neoforge-1.21.1' }
+java { toolchain.languageVersion=JavaLanguageVersion.of(21) }
+// Compiled against an older 21.1.x on purpose, so the jar does not depend on methods only newer builds have.
+neoForge {
+  enable { version='21.1.100'; disableRecompilation=true }
+  mods { vanta { sourceSet sourceSets.main } }
+  runs { client { client(); gameDirectory = project.file('run'); systemProperty 'vanta.shift', (findProperty('vtest') ?: 'trip'); systemProperty 'vanta.autotest', 'false'; jvmArgument '-Xmx3g' } }
+}
+// The in-game test classes are not ported yet.
+if (!findProperty('vtest')) sourceSets { main { java { exclude '**/*Test.java' } } }
+tasks.withType(JavaCompile).configureEach { options.encoding='UTF-8'; options.compilerArgs << '-Xmaxerrs' << '2000' }
+jar { manifest { attributes(['Implementation-Title':'Vanta','Implementation-Version':project.version]) } }
+// Prints the compile classpath, for checking with plain javac on a small machine.
+tasks.register('printCp') { def cp = sourceSets.main.compileClasspath; doLast { new File(projectDir, 'cp.txt').text = cp.asPath } }

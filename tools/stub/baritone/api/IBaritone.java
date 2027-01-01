@@ -1,0 +1,2 @@
+package baritone.api;
+public interface IBaritone { baritone.api.behavior.IPathingBehavior getPathingBehavior(); baritone.api.pathing.calc.IPathingControlManager getPathingControlManager(); baritone.api.command.manager.ICommandManager getCommandManager(); }
