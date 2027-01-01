@@ -13,6 +13,21 @@ final class Trip {
     static Waypoints.Point goal;
     /** Keep fighting after arriving, until the player takes over. */
     static boolean guard;
+    /** Watches over the player while nobody's there: stays on one spot, defends itself, eats, and goes home or leaves the game when it gets bad. */
+    static boolean protect; private static BlockPos post; private static boolean fled; private static long since; private static int before;
+    static void protect(LocalPlayer p) {
+        if (protect) { protect = guard = false; Feet.release(); Fighter.say("Not guarding any more." + tally()); return; }
+        if (Shift.on || Shift.busy() || on() || Starter.busy() || BaritoneLink.working()) Fighter.halt(); if (Fighter.MODE.get() == Fighter.Mode.OFF) Fighter.put(Fighter.MODE, Fighter.Mode.AUTO);
+        protect = guard = true; fled = false; post = p.blockPosition(); since = System.currentTimeMillis(); before = Fighter.kills; Fighter.say("I'm watching over you. I stay here, fight what attacks, and eat. Move to take over again.");
+    }
+    private static String tally() { int k = Fighter.kills - before; long m = (System.currentTimeMillis() - since) / 60000; return " " + m + (m == 1 ? " minute, " : " minutes, ") + k + (k == 1 ? " mob" : " mobs") + " killed."; }
+    /** The player took a step: theirs again */
+    static void hands() { if (protect) { protect = guard = false; Feet.release(); Fighter.say("You're back in control." + tally()); } }
+    private static void stay(LocalPlayer p) {
+        if (Shift.on || Shift.busy()) return; if (fled) { fled = false; post = p.blockPosition(); } guard = true;
+        if (p.getHealth() < p.getMaxHealth() * 0.4f && sinceHurt < 60 && Home.set() && Home.spot().here(p) && !Home.spot().near(p, 24)) { fled = true; Feet.release(); Fighter.say("This is getting dangerous, I'm taking you home."); Shift.comeHome(); return; }
+        if (Math.hypot(p.getX() - post.getX() - 0.5, p.getZ() - post.getZ() - 0.5) > 1.6 && p.onGround()) Feet.to(p, post); else if (BaritoneLink.working()) Feet.stop();
+    }
     /** Clicked on the map: any height will do. */
     static boolean anyHeight; static Runnable after;
     private static boolean exact;
@@ -44,13 +59,13 @@ final class Trip {
         if (!on() && !guard) { if (tell) Fighter.say("I'm not going anywhere."); return; }
         boolean was = on(); after = null; land();
         goal = null;
-        guard = false;
+        guard = protect = false;
         if (was) { Fighter.setPause(false); BaritoneLink.command("cancel"); }
         if (tell) Fighter.say("Stopped.");
     }
 
     private static void land() { if (!flying) return; flying = false; var p = Minecraft.getInstance().player; if (p != null && p.getAbilities().flying) { p.getAbilities().flying = false; p.onUpdateAbilities(); } }
-    static void clear() { Stones.stop(); land(); after = null; goal = null; guard = false; }
+    static void clear() { Stones.stop(); land(); after = null; goal = null; guard = protect = false; }
 
     private static void go() {
         BlockPos b = goal.pos();
@@ -92,7 +107,7 @@ final class Trip {
             return true;
         }
         var o = Minecraft.getInstance().options;
-        if (guard && !on() && (o.keyUp.isDown() || o.keyDown.isDown() || o.keyLeft.isDown() || o.keyRight.isDown())) {
+        if (guard && !protect && !on() && (o.keyUp.isDown() || o.keyDown.isDown() || o.keyLeft.isDown() || o.keyRight.isDown())) {
             guard = false;
             Fighter.say("You're back in control.");
         }
@@ -117,7 +132,7 @@ final class Trip {
 
     /** Runs only on ticks when the player is free to walk. */
     static void tick(LocalPlayer p) {
-        if (!on()) return;
+        if (!on()) { if (protect) stay(p); return; }
         double d = distance(p);
         if (fly(p, d)) return;
         int dy = Math.abs(p.getBlockY() - goal.pos().getY());

@@ -270,13 +270,13 @@ final class Storage {
             if (s.container == p.getInventory() || i.isEmpty() || !s.mayPickup(p)) continue;
             if (Mend.wants(p, i) && Shelf.free(p, m, s) > 0) { takeAt--; if (Kit.split(p, m, s, 1, clicks)) { linger = 0; return; } takeAt++; }
             int can = Shelf.free(p, m, s); if (can < i.getCount()) { // a kept place: all but the last one, or food and totems in there would never be taken
-                if (can > 0 && wants(p, i) && Gear.free(p) > 0) { takeAt--; if (Kit.split(p, m, s, Math.min(can, 16), clicks)) { linger = 0; return; } takeAt++; } continue; }
-            if (wants(p, i) && Gear.free(p) > 0) { if (Gear.upgrade(p, i)) RunLog.add("Taking " + i.getHoverName().getString() + " from home"); Gear.click(p, m, s.index, 0, ClickType.QUICK_MOVE); linger = 0; return; }
+                if (can > 0 && wants(p, i) && Gear.top(p, m, i) && Gear.free(p) > 0) { takeAt--; if (Kit.split(p, m, s, Math.min(can, 16), clicks)) { linger = 0; return; } takeAt++; } continue; }
+            if (wants(p, i) && Gear.top(p, m, i) && Gear.free(p) > 0) { if (Gear.upgrade(p, i)) RunLog.add("Taking " + i.getHoverName().getString() + " from home"); Gear.click(p, m, s.index, 0, ClickType.QUICK_MOVE); linger = 0; return; }
         }
         // a moment for the last things to arrive, then one more look at everything before closing
         if (linger++ < 4) return;
-        if (looks++ < 3 && Gear.free(p) > 0) for (Slot s : m.slots) if (s.container != p.getInventory() && s.hasItem() && s.mayPickup(p) && wants(p, s.getItem())) { takeAt = 1; linger = 0; return; }
-        if (Gear.free(p) == 0 && again.add(at.pos())) for (Slot s : m.slots) if (s.container != p.getInventory() && s.hasItem() && wants(p, s.getItem())) { later.add(at.pos()); break; }
+        if (looks++ < 3 && Gear.free(p) > 0) for (Slot s : m.slots) if (s.container != p.getInventory() && s.hasItem() && s.mayPickup(p) && wants(p, s.getItem()) && Gear.top(p, m, s.getItem())) { takeAt = 1; linger = 0; return; }
+        if (Gear.free(p) == 0 && again.add(at.pos())) for (Slot s : m.slots) if (s.container != p.getInventory() && s.hasItem() && wants(p, s.getItem()) && Gear.top(p, m, s.getItem())) { later.add(at.pos()); break; }
         Smith.look(p, at.pos()); Kit.look(p, at.pos()); Craft.look(p, at.pos()); Stacks.look(p, at.pos());
         drop(p);
     }

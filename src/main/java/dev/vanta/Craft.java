@@ -22,7 +22,7 @@ final class Craft {
     /** Do this so many times, with these exact items in the cells (null = empty) */
     record Step(Way way, Item[] with, int times) { String nice() { return times * way.n + " " + name(way.out); } }
     static final class Plan { final List<Step> steps = new ArrayList<>(); final Map<Item, Integer> lack = new LinkedHashMap<>(); boolean table, furnace; Set<Item> own = Set.of(); }
-    static final class Order { final Item item; int n, made; final boolean quiet; final String why; int trips, tries, stuck, least = Integer.MAX_VALUE; Item root; Order(Item i, int n, boolean quiet, String why) { item = i; this.n = n; this.quiet = quiet; this.why = why; root = i; } int left() { return Math.max(0, n - made); }
+    static final class Order { final Item item; int n, made; final boolean quiet; final String why; boolean again, asked; int trips, tries, stuck, least = Integer.MAX_VALUE; Item root; Order(Item i, int n, boolean quiet, String why) { item = i; this.n = n; this.quiet = quiet; this.why = why; root = i; } int left() { return Math.max(0, n - made); }
         /** Something that comes from outside as it is, like coal: counted by how many more there are than at the start */
         int base = -1; void count(LocalPlayer p) { if (base >= 0) made = Math.max(made, pool(p).getOrDefault(item, 0) - base); } }
 
@@ -54,6 +54,7 @@ final class Craft {
                 if (cells.stream().allMatch(Ingredient::isEmpty) || !smelt && !r.canCraftInDimensions(3, 3)) continue;
                 b.computeIfAbsent(out.getItem(), k -> new ArrayList<>()).add(new Way(held.id(), out.getItem(), out.getCount(), cells, w, h, smelt, !smelt && w <= 2 && h <= 2)); n++;
             } catch (RuntimeException | LinkageError e) { /* one odd recipe doesn't matter */ }
+            for (Item k : List.of(Items.LAVA_BUCKET, Items.WATER_BUCKET)) b.computeIfAbsent(k, x -> new ArrayList<>()).add(new Way(ResourceLocation.fromNamespaceAndPath("vanta", "scoop/" + path(k)), k, 1, List.of(Ingredient.of(Items.BUCKET)), 1, 1, false, true, true)); // a pool will do, no recipe needed
             for (Block k : BuiltInRegistries.BLOCK) if (k.asItem() != Items.AIR && k.defaultBlockState().is(BlockTags.LOGS)) { var to = AxeItem.getAxeStrippingState(k.defaultBlockState()); if (to != null && to.getBlock().asItem() != Items.AIR) { b.computeIfAbsent(to.getBlock().asItem(), x -> new ArrayList<>()).add(new Way(ResourceLocation.fromNamespaceAndPath("vanta", "strip/" + BuiltInRegistries.BLOCK.getKey(k).toString().replace(':', '/')), to.getBlock().asItem(), 1, List.of(Ingredient.of(k)), 1, 1, false, true, true)); n++; } }
             if (from != m) return; Map<Item, List<Way>> first = new HashMap<>(); b.forEach((i, l) -> first.put(i, List.copyOf(l))); book = first; recipes = n; Worth.index(all.stream().<Recipe<?>>map(RecipeHolder::value).toList(), access); RunLog.add("Read " + n + " recipes");
             // it can plan now. What everything costs comes after, and only makes it better at it
@@ -97,6 +98,20 @@ final class Craft {
     private static int life(List<Item> l) { return livesOf.computeIfAbsent(l, x -> { int n = x.isEmpty() ? 0 : MOST; for (Item i : x) if ((n = Math.min(n, life(i))) == 0) break; return n; }); }
     /** How many of these it takes for so many crafts */
     private static long takes(List<Item> l, int cells, long times) { int n = life(l); return n == 0 ? cells * times : cells * ((times + n - 1) / n); }
+    private static volatile Set<Item> now = Set.of(); private static volatile boolean nowRuns, nowDone; private static long nowAt; private static Map<Item, Integer> nowOf = Map.of();
+    static boolean nowReady() { return nowDone; }
+    /** Everything there's enough for in the chests and the bag, also over a few steps. Counted again when something changed. */
+    static Set<Item> now(LocalPlayer p) {
+        long t = System.currentTimeMillis(); if (nowRuns || t - nowAt < 2000) return now; nowAt = t; Map<Item, Integer> have = new HashMap<>(); for (var m : stock.values()) m.forEach((i, n) -> have.merge(i, n, Craft::plus)); for (ItemStack s : p.getInventory().items) if (!s.isEmpty() && plain(s)) have.merge(s.getItem(), s.getCount(), Craft::plus);
+        if (have.equals(nowOf) && nowDone) return now; nowOf = have; nowRuns = true;
+        java.util.concurrent.CompletableFuture.runAsync(() -> { // what one step makes counts for the next one. Rough: it doesn't add up two parts that share a material
+            Map<Item, Integer> got = new HashMap<>(have); Set<Item> made = new HashSet<>(); for (int round = 0; round < 4; round++) { Map<Item, Integer> more = new HashMap<>(); for (var e : book.entrySet()) { if (made.contains(e.getKey())) continue; int k = 0; for (Way w : e.getValue()) { if (++k > 40) break; if (cant.contains(w.id)) continue; long times = 100_000; for (var g : groups(w).entrySet()) { long n = 0; boolean lasts = life(g.getKey()) > 0; for (Item x : g.getKey()) if (usable(w, x)) { n += got.getOrDefault(x, 0); if (lasts && n > 0) break; } if (!lasts) times = Math.min(times, n / g.getValue().size()); else if (n == 0) times = 0; if (times == 0) break; } if (times > 0) { more.put(e.getKey(), (int) Math.min(1_000_000, times * w.n)); break; } } } if (more.isEmpty()) break; more.forEach((i, n) -> { made.add(i); got.merge(i, n, Craft::plus); }); }
+            now = made;
+        }).whenComplete((v, x) -> { nowRuns = false; nowDone = true; if (x != null) org.slf4j.LoggerFactory.getLogger("Vanta").warn("Couldn't work out what can be made", x); }); return now;
+    }
+    private static Set<Item> there = Set.of(); private static long thereAt;
+    /** Every kind of thing in the chests it has looked into */
+    static Set<Item> there() { long t = System.currentTimeMillis(); if (t - thereAt > 1000) { thereAt = t; Set<Item> s = new HashSet<>(); for (var m : stock.values()) m.forEach((i, n) -> { if (n > 0) s.add(i); }); there = s; } return there; }
     static int stock(Item i) { int n = 0; for (var m : stock.values()) n += m.getOrDefault(i, 0); return n; }
     /** A chest at home that has this, or null. */
     static BlockPos where(Item i) { for (var e : stock.entrySet()) if (e.getValue().getOrDefault(i, 0) > 0) return e.getKey(); return null; }
@@ -112,11 +127,17 @@ final class Craft {
     static int due(Item i) { return due.getOrDefault(i, 0); }
     private static void made(LocalPlayer p, Item i, int n) { if (n > 0 && !Home.chests().isEmpty()) due.merge(i, n, Craft::plus); }
     static void stored(Item i, int n) { int d = Math.min(n, due(i)); if (d <= 0) return; brought.merge(i, d, Craft::plus); if (due.merge(i, -d, Integer::sum) <= 0) due.remove(i); }
-    static void handed() { due.clear(); brought.clear(); }
+    static void handed() { due.clear(); brought.clear(); puts = 0; }
+    private static int puts;
+    /** Puts on what was ordered, one piece a call, where there's an empty place for it. True while it's at it. */
+    static boolean putOn(LocalPlayer p) {
+        if (++puts > 200 || !Gear.handsFree(p)) return puts <= 200; if (puts % (Lag.gap() + 2) != 0) return true; if (Gear.wear(p)) return true;
+        for (int i = 0; i < 36; i++) { ItemStack s = p.getInventory().getItem(i); if (s.isEmpty() || due(s.getItem()) == 0) continue; var e = p.getEquipmentSlotForItem(s); if (e.getType() == net.minecraft.world.entity.EquipmentSlot.Type.HUMANOID_ARMOR && p.getItemBySlot(e).isEmpty()) { due.remove(s.getItem()); Gear.click(p, p.inventoryMenu, i < 9 ? i + 36 : i, 0, ClickType.QUICK_MOVE); return true; } } return false;
+    }
     /** Where the order ended up, going by what really went into the chests. */
     static String where(LocalPlayer p) {
         StringJoiner j = new StringJoiner(", "); boolean worn = true; int all = 0; for (var e : due.entrySet()) { int n = Math.min(e.getValue(), p.getInventory().countItem(e.getKey())); if (n <= 0) continue; all += n; worn &= new ItemStack(e.getKey()).isDamageableItem(); j.add(n + " " + name(e.getKey())); }
-        String s = all == 0 ? brought.isEmpty() ? "" : "It's in your chests." : (brought.isEmpty() ? "" : "Some of it is in your chests. ") + (worn ? "I'm keeping " + j + " on me, it's better than what I had." : "Still in my bag: " + j + ". Your chests have no room for it."); handed(); return s;
+        String s = all == 0 ? brought.isEmpty() ? "" : "It's in your chests." : (brought.isEmpty() ? "" : "Some of it is in your chests. ") + (worn ? "I'm keeping " + j + " on me, it's better than what I had." : Shift.keeps() ? "It's in your bag." : "Still in my bag: " + j + ". Your chests have no room for it."); handed(); return s;
     }
     /** The home chests, and every other chest in the base: sorting spreads things over all of them. */
     private static List<BlockPos> boxes = List.of(); private static long boxedAt; private static Home.Spot boxedFor;
@@ -144,7 +165,7 @@ final class Craft {
 
     // ---------------------------------------------------------------- planning
 
-    private static int budget; static int budget() { return budget; }
+    private static int budget; static int TRIES = 1500; static int budget() { return budget; }
     /** Everything it takes to make this many. What's lacking at the end has to be fetched from outside. */
     static Plan plan(LocalPlayer p, Item item, int n, Map<Item, Integer> pool) {
         banned.clear(); if (System.currentTimeMillis() - knownAt > 300_000) { knownBad.clear(); knownAt = System.currentTimeMillis(); } banned.addAll(knownBad.getOrDefault(item, Set.of())); Plan first = once(p, item, n, pool); if (first.lack.isEmpty()) { banned.clear(); return first; } long t = System.nanoTime(); Plan best = first; int worst = dead(first, item);
@@ -162,12 +183,15 @@ final class Craft {
     private static Plan once(LocalPlayer p, Item item, int n, Map<Item, Integer> pool) {
         near.clear(); boolean table = false, furnace = false; int coal = 0; boolean noTable = Storage.table(p) == null, noOven = furnaces(p).isEmpty();
         for (int round = 0; ; round++) {
-            budget = 1500; Plan out = new Plan(); Map<Item, Integer> bag = new HashMap<>(pool); bag.remove(item); Pool have = new Pool(bag); // an order is for new ones, on top of what's there
+            budget = TRIES; Plan out = new Plan(); Map<Item, Integer> bag = new HashMap<>(pool); bag.remove(item); Pool have = new Pool(bag); // an order is for new ones, on top of what's there
             // what it has to put down first is also made first, from what's there now and not from what the rest leaves over
             if (table) make(Items.CRAFTING_TABLE, 1, have, out.steps, out.lack, new HashSet<>(), 0);
             if (furnace) make(Items.FURNACE, 1, have, out.steps, out.lack, new HashSet<>(), 0);
             if (coal > 0) make(Items.COAL, coal, have, out.steps, out.lack, new HashSet<>(), 0);
             make(item, n, have, out.steps, out.lack, new HashSet<>(), 0);
+            // a big pack has hundreds of recipes for a glass pane, and those can use up all the tries. What was left over then gets tries of its own, before it's called impossible
+            Set<Item> again2 = new HashSet<>(); long began = System.nanoTime(); for (boolean more = true; more && System.nanoTime() - began < 60_000_000L; ) { more = false; for (Item x : List.copyOf(out.lack.keySet())) { if (x == item || canGet(x) || !makes(x) || banned.contains(x) || !again2.add(x)) continue;
+                int k = out.lack.remove(x); budget = TRIES; List<Step> first = new ArrayList<>(); make(x, k, have, first, out.lack, new HashSet<>(Set.of(item)), 0); int to = 0; while (to < out.steps.size() && !Arrays.asList(out.steps.get(to).with).contains(x)) to++; out.steps.addAll(to == out.steps.size() ? 0 : to, first); more = true; } }
             merge(out.steps);
             long smelts = 0; for (Step s : out.steps) { if (s.way.smelt) { out.furnace = true; smelts += s.times; } else if (!s.way.small) out.table = true; }
             if (round > 4) return out; boolean again = false;
@@ -427,7 +451,7 @@ final class Craft {
         if (!m.getCarried().isEmpty()) { int to = empty(p, m, m.getCarried()); if (to >= 0) Gear.click(p, m, to, 0, ClickType.PICKUP); }
         for (int i = 1; i <= 4; i++) if (m.getSlot(i).hasItem()) Gear.click(p, m, i, 0, ClickType.QUICK_MOVE);
     }
-    static void quit() { letGo(); putBack(); doing = Do.THINK; step = null; clicks.clear(); cooking.clear(); goal = null; plan = ""; last = null; }
+    static void quit() { Scoop.quit(); letGo(); putBack(); doing = Do.THINK; step = null; clicks.clear(); cooking.clear(); goal = null; plan = ""; last = null; }
     /** Called on arriving at home. */
     static void begin() { began = false; dry = 0; shut.clear(); clicks.clear(); cooking.removeIf(c -> c.n <= 0); go(cooking.isEmpty() ? Do.SCAN : Do.COOK); miss = 0; }
     private static void go(Do d) { doing = d; wait = 0; }
@@ -436,11 +460,13 @@ final class Craft {
     /** This one goes into the small grid of the bag */
     private static boolean little; private static int good;
     /** Recipes written off get another chance with every new order. */
-    static void again() { cant.clear(); fails.clear(); good = 0; }
+    static void again() { asking = null; cant.clear(); fails.clear(); good = 0; }
     private static BlockPos spot; private static int uses, waited;
     /** Puts a block down, uses the thing on it, and picks up what it turned into. Null while it's at it, "" when done. */
     private static String apply(LocalPlayer p) {
         if (step.with.length == 1 && !step.way.id.getNamespace().equals("vanta")) return polish(p);
+        if (step.way.id.getPath().startsWith("scoop/")) { Item out = step.way.out; if (k <= 0 || bag(p, Items.BUCKET) == 0 && part == 0) return ""; part = 1; int r = Scoop.fill(p, out, k <= 1); if (r == 0) return null; part = 0;
+            if (r < 0) { cant.add(step.way.id); Fighter.say("I found no " + (out == Items.LAVA_BUCKET ? "lava" : "water") + " I can scoop around here."); return ""; } products.add(out); if (out == o()) now().made++; miss = 0; k--; return null; }
         Item base = step.with[0], tool = step.with.length > 1 ? step.with[1] : null; Block to = Block.byItem(step.way.out); var l = p.level(); waited++;
         Shift.note = "making " + name(step.way.out) + " out of " + name(base);
         switch (part) {
@@ -511,6 +537,7 @@ final class Craft {
                 if (r == 1) { seenOpen = dry = 0; look(p, goal); Storage.drop(p); goal = null; } else if (r < 0) { if (++dry > 2) { dry = 0; shut.add(goal); goal = null; } }
             }
             case THINK -> {
+                if (waits()) return null;
                 o.count(p); if (o.left() == 0) { orders.pollFirst(); products.add(o.item); if (o.why.isEmpty() || o.why.equals(Stock.WHY) || o.why.equals(Goal.WHY) || o.why.equals(Colony.WHY)) Night.made(o.item, o.made); String s = "Made " + o.made + " " + name(o.item); if (!o.quiet) { made(p, o.item, o.base < 0 ? o.made : Math.min(o.made, bag(p, o.item))); Fighter.say(s + "." + (Home.chests().isEmpty() ? " It's in my bag." : "")); RunLog.discord(s + "."); } else { if (o.why.equals(Stock.WHY) || o.why.equals(Goal.WHY) || o.why.equals(Colony.WHY)) made(p, o.item, Math.min(o.made, bag(p, o.item))); RunLog.add(s); } result = s + "."; if (orders.isEmpty()) return "done"; go(Do.THINK); return null; }
                 boolean cooks = false; if (o.why.equals("getting food")) for (Item[] m : Hunger.MEATS) cooks |= o.item == m[0] && o.n <= bag(p, m[1]) + stock(m[1]);
                 if (o.why.equals("getting food") && o.made == 0 && !cooks) for (Item[] m : Hunger.MEATS) { int n = bag(p, m[1]) + stock(m[1]); if (n < 2 || o.item == m[0] && o.n <= n) continue; orders.pollFirst(); Order x = new Order(m[0], Math.min(16, n), true, o.why); x.root = o.root; x.trips = o.trips; orders.addFirst(x); return null; } // whatever meat there is will do
@@ -729,11 +756,36 @@ final class Craft {
     static String realm(Item i, String home) { Set<String> all = new LinkedHashSet<>(); List<Block> l = source(i); if (l.isEmpty()) return home; if (barren.contains(i)) for (Block b : l) if (Places.of(b).contains(Places.NETHER)) return Places.NETHER;
         // other mods have rare sorts of the same ore elsewhere: the game's own one says where to look
         List<Block> own = l.stream().filter(b -> BuiltInRegistries.BLOCK.getKey(b).getNamespace().equals("minecraft") && !Places.of(b).isEmpty()).toList(); if (!own.isEmpty()) l = own; for (Block b : l) { Set<String> d = Places.of(b); if (d.isEmpty() || d.contains(home)) return home; all.addAll(d); } return all.contains(Places.NETHER) ? Places.NETHER : all.iterator().next(); }
+    private static final Map<Item, Long> alone = new HashMap<>();
+    /** A big plan has only so many tries, and then calls a part impossible that's easy when it's looked at by itself. Makes that part first. */
+    private static boolean alone(LocalPlayer p, Order o, Item i, int n) {
+        long now = System.currentTimeMillis(); if (!makes(i) || orders.size() > 6 || now - alone.getOrDefault(i, 0L) < 10 * 60_000 || orders.stream().anyMatch(x -> x.item == i)) return false; alone.put(i, now);
+        Plan q = preview(p, i, n); if (!q.lack.keySet().stream().allMatch(Craft::canGet)) return false; RunLog.add("Making " + n + " " + name(i) + " for " + name(o.item) + " first"); need(i, n, "a part of " + name(o.item)); go(Do.THINK); return true;
+    }
+    private static java.util.concurrent.CompletableFuture<String[]> asking; private static long askedAt; private static final Map<String, Way> choices = new LinkedHashMap<>();
+    /** Every recipe for the thing and for the parts it can't get, each looked at by itself. One that works out is taken at once, otherwise the local AI picks one. */
+    private static boolean other(LocalPlayer p, Order o, Plan pl) {
+        choices.clear(); StringBuilder t = new StringBuilder("The bot has to craft " + o.left() + " " + name(o.item) + " but its plan needs something it can't get: "); for (var e : pl.lack.entrySet()) t.append(e.getValue()).append(' ').append(name(e.getKey())).append(", ");
+        t.append("\nIt can mine ores and blocks, chop wood, smelt and hunt. It can't get boss drops, rare loot or things only machines make. Pick the recipe whose missing things are the easiest to get, or 'none'.\nRecipes:\n"); Set<Item> out = new LinkedHashSet<>(pl.lack.keySet()); out.removeIf(Craft::canGet); out.add(o.item); long at = System.nanoTime();
+        for (Item x : out) { Way was = picked.get(x); int k = 0; for (Way w : book.getOrDefault(x, List.of())) {
+            if (++k > 5 || choices.size() >= 10 || System.nanoTime() - at > 400_000_000L) break; if (w == was && x == o.item) continue; picked.put(x, w); Plan q = preview(p, o.item, o.left());
+            if (q.lack.keySet().stream().allMatch(Craft::canGet)) { RunLog.add("Another recipe works: " + w.id); return true; }
+            String id = "r" + (choices.size() + 1); choices.put(id, w); t.append(id).append(": ").append(name(x)).append(" from ").append(w.cells.stream().filter(c -> !c.isEmpty()).map(c -> name(items(c).get(0))).distinct().limit(6).collect(java.util.stream.Collectors.joining(", "))).append(w.smelt ? " (in a furnace)" : "").append(", still missing ").append(lacking(q)).append('\n'); }
+            if (was == null) picked.remove(x); else picked.put(x, was); }
+        if (!Solve.ready() || choices.size() < 2) return false; List<String> ids = new ArrayList<>(choices.keySet()); ids.add("none"); askedAt = System.currentTimeMillis(); asking = Brain.pick(t.toString(), ids, List.of()); Shift.note = "asking your AI about the recipe"; RunLog.add("Asking the local AI which recipe to use for " + name(o.item)); return true;
+    }
+    /** True while it waits for the AI */
+    private static boolean waits() {
+        if (asking == null) return false; if (!asking.isDone()) { if (System.currentTimeMillis() - askedAt < 60_000) return true; asking = null; return false; }
+        String[] a = null; try { a = asking.getNow(null); } catch (RuntimeException x) { RunLog.add("The AI didn't answer: " + x.getMessage()); } asking = null; Way w = a == null ? null : choices.get(a[0]); if (w != null) { picked.put(w.out, w); RunLog.add("The AI says " + w.id + ": " + a[1]); } return false;
+    }
+    /** What a part that can be made is short of itself, so the player knows what to bring */
+    private static String part(LocalPlayer p, Plan pl, String x) { for (var e : pl.lack.entrySet()) if (x.equals(e.getValue() + " " + name(e.getKey())) && makes(e.getKey())) { Plan q = preview(p, e.getKey(), e.getValue()); q.lack.remove(e.getKey()); if (!q.lack.isEmpty()) return " (short of " + lacking(q) + ")"; } return ""; }
     private static String gather(LocalPlayer p, Order o, Plan pl) {
         List<String> no = new ArrayList<>(); List<Block> blocks = new ArrayList<>(); wanted.clear(); before.clear(); sort.clear(); wood = false; Hunt.Want mob = null;
         Set<Item> own = pl.own = ownSort(p, o.item, o.left(), pl); if (o.base >= 0 && log(o.item)) { own = pl.own = new HashSet<>(own); own.add(o.item); }
         for (var e : pl.lack.entrySet()) {
-            if (!canGet(e.getKey()) && !(e.getKey() == o.item && Stock.prey(o.item) != null)) { no.add(e.getValue() + " " + name(e.getKey())); continue; }
+            if (!canGet(e.getKey()) && !(e.getKey() == o.item && Stock.prey(o.item) != null)) { if (e.getKey() != o.item && alone(p, o, e.getKey(), e.getValue())) return null; no.add(e.getValue() + " " + name(e.getKey())); continue; }
             List<Block> l = source(e.getKey()); if (l.isEmpty()) { mob = prey(e.getKey()); if (mob == null) mob = Stock.prey(e.getKey()); continue; }
             Item it = e.getKey(); if (log(it)) { if (own.contains(it)) { sort.add(it); l = l.stream().filter(b -> b.asItem() == it).toList(); if (l.isEmpty()) { no.add(e.getValue() + " " + name(it)); continue; } } }
             blocks.addAll(l); wood |= log(it); wanted.merge(it, e.getValue(), Craft::plus);
@@ -751,6 +803,11 @@ final class Craft {
         if (no.isEmpty() && Care.pick(p)) { wanted.clear(); go(Do.THINK); return null; }
         gain = -1; gainAt = System.currentTimeMillis();
         if (o.why.equals("getting food") && mob != null) { mob = Hunger.MEAT; blocks.clear(); wanted.clear(); }
+        if (!no.isEmpty() && !o.again) { // before it gives up: a look into every chest again, also the ones that didn't open, and every recipe gets another chance
+            o.again = true; RunLog.add("Can't get " + String.join(", ", no) + " for " + name(o.item) + ", so I'm looking through the chests again"); stock.clear(); shut.clear(); alone.clear(); troubles.clear(); again(); hinted = null; goal = null; dry = 0; wanted.clear(); go(Do.SCAN); return null;
+        }
+        if (!no.isEmpty() && !o.asked) { o.asked = true; if (other(p, o, pl)) { wanted.clear(); go(Do.THINK); return null; } }
+        if (!no.isEmpty()) no.replaceAll(x -> x + part(p, pl, x));
         if (!no.isEmpty()) return end(p, "I need " + String.join(", ", no.size() > 4 ? no.subList(0, 4) : no) + (no.size() > 4 ? " and more" : "") + " for " + name(o.item) + ", and I can't get that by myself. Put it in a chest at home and order again.");
         if (!Fighter.FETCH.get()) return end(p, "I'm missing " + lacking(pl) + " for " + name(o.item) + ". Going out for things is switched off.");
         int sum = 0; for (int v : pl.lack.values()) sum = plus(sum, v); if (sum < o.least) { o.least = sum; o.stuck = 0; } else if (++o.stuck >= 5) return end(p, "I've been out " + o.trips + " times for " + name(o.item) + " and I'm still missing " + lacking(pl) + ", no less than before. Something's in the way, so I'm leaving it. Put it in a chest at home and order again.");

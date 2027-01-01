@@ -92,7 +92,7 @@ final class Care {
     static void stopped() { if (!mine) input = System.currentTimeMillis() + 5 * 60_000; mine = false; } // stopped by hand: leave it alone for a while
     static void tick(LocalPlayer p) {
         var m = Minecraft.getInstance().mouseHandler; if (Minecraft.getInstance().isWindowActive() && (Math.abs(m.xpos() - mx) > 2 || Math.abs(m.ypos() - my) > 2)) { mx = m.xpos(); my = m.ypos(); if (Minecraft.getInstance().screen != null || !Shift.on) touched(); }
-        if (Fighter.AWAY.get() == 0 || Shift.on || Shift.busy() || Trip.on() || BaritoneLink.working() || Fighter.held || p.isDeadOrDying()) { countdown = 0; return; }
+        if (Fighter.AWAY.get() == 0 || Shift.on || Shift.busy() || Trip.on() || Trip.protect || BaritoneLink.working() || Fighter.held || p.isDeadOrDying()) { countdown = 0; return; }
         if (Minecraft.getInstance().screen != null && !(Minecraft.getInstance().screen instanceof net.minecraft.client.gui.screens.PauseScreen)) { countdown = 0; return; }
         if (System.currentTimeMillis() - input < Fighter.AWAY.get() * 60_000L) return;
         if (Home.foreign() || Shift.missing(p, false) != null) return;

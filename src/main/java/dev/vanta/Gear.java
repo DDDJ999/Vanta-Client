@@ -62,7 +62,7 @@ final class Gear {
     static boolean gear(ItemStack s) {
         return precious(s) || s.getMaxStackSize() == 1 && !(s.getItem() instanceof BlockItem) || s.isDamageableItem() || s.is(Items.TOTEM_OF_UNDYING) || s.is(Items.TORCH) || s.is(Items.ARROW) || s.is(Items.WATER_BUCKET);
     }
-    static int food(LocalPlayer p) { int n = Hunger.cakes(p) * 7; for (ItemStack s : p.getInventory().items) if (Eater.safe(p, s)) n += s.getCount(); return n; }
+    static int food(LocalPlayer p) { int n = Hunger.cakes(p) * 7 + (Pack.feeds(p) ? 32 : 0); for (ItemStack s : p.getInventory().items) if (Eater.safe(p, s)) n += s.getCount(); return n; }
     static int count(LocalPlayer p, Item i) { int n = p.getOffhandItem().is(i) ? p.getOffhandItem().getCount() : 0; for (ItemStack s : p.getInventory().items) if (s.is(i)) n += s.getCount(); return n; }
 
     /** Bag slots (0 to 35) whose contents should go into the chest. Keeps gear, 64 food and 128 building blocks. */
@@ -71,7 +71,8 @@ final class Gear {
         int food = 0, cakes = 0; Set<Integer> rest = blocks(p); Map<Object, Integer> kit = new HashMap<>(); Set<Integer> keep = keep(p); Map<Item, Integer> held = new HashMap<>(), order = new HashMap<>();
         for (int i = 0; i < 36; i++) {
             ItemStack s = p.getInventory().getItem(i);
-            if (!s.isEmpty() && Craft.due(s.getItem()) > order.getOrDefault(s.getItem(), 0) && !(keep.contains(i) && s.isDamageableItem())) { order.merge(s.getItem(), s.getCount(), Integer::sum); out.add(i); continue; } // the player ordered this
+            if (!s.isEmpty() && Craft.due(s.getItem()) > order.getOrDefault(s.getItem(), 0) && !(keep.contains(i) && s.isDamageableItem())) { order.merge(s.getItem(), s.getCount(), Integer::sum); if (!Shift.keeps()) out.add(i); continue; } // the player ordered this
+            if (!s.isEmpty() && Shift.order() && held.merge(s.getItem(), s.getCount(), Integer::sum) <= Shift.mine.getOrDefault(s.getItem(), 0)) continue; // it was in the bag before
             int k = Kit.amount(s); if (k > 0 && kit.getOrDefault(Kit.key(s), 0) + s.getCount() <= k) { kit.merge(Kit.key(s), s.getCount(), Integer::sum); continue; }
             if (s.isEmpty() || keep.contains(i) || Shift.yard > 0 && Crops.keeps(p, i)) continue;
             if (gear(s)) { out.add(i); continue; } // found on the way: loot like anything else
@@ -182,6 +183,12 @@ final class Gear {
     }
     static boolean armed(LocalPlayer p) { for (ItemStack s : p.getInventory().items) if (!(s.getItem() instanceof ShovelItem || s.getItem() instanceof PickaxeItem || s.getItem() instanceof HoeItem) && Fighter.score(s) > 4) return true; return false; }
     /** Something in a home chest that beats what the player has: armor, a pickaxe, sword, axe or shovel, or an item marked to bring. */
+    /** Of several better pieces for the same place only the best one is taken, or it would put them on one after the other and carry the rest to the next chest. */
+    static boolean top(LocalPlayer p, AbstractContainerMenu m, ItemStack s) {
+        if (!(s.getItem() instanceof ArmorItem)) return true; EquipmentSlot e = Port.slot(s); double v = armor(s, e);
+        for (Slot x : m.slots) if (x.container != p.getInventory() && x.getItem() != s && x.getItem().getItem() instanceof ArmorItem && Port.slot(x.getItem()) == e && armor(x.getItem(), e) > v + 0.01 && x.mayPickup(p) && upgrade(p, x.getItem())) return false;
+        for (Item i : Craft.there()) if (i instanceof ArmorItem && i != s.getItem()) { ItemStack k = new ItemStack(i); if (Port.slot(k) == e && armor(k, e) > v + 0.75 && upgrade(p, k)) return false; } return true;
+    }
     static boolean upgrade(LocalPlayer p, ItemStack s) {
         if (choice(s.getItem()) == 3 && count(p, s.getItem()) < s.getMaxStackSize()) return true;
         if (!Fighter.GEAR.get()) return false;

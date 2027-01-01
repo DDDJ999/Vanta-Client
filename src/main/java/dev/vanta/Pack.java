@@ -21,11 +21,35 @@ final class Pack {
     static boolean none, full; static int stashed;
     private static boolean asked; private static int done;
 
-    static void reset() { ours.clear(); clicks.clear(); skip.clear(); tries = 0; last = null; none = full = asked = false; stashed = 0; wait = 0; }
+    private static boolean feeds; private static int fedAt = -1000;
+    private static boolean feeding(ItemStack s) { if (s.isEmpty() || !BuiltInRegistries.ITEM.getKey(s.getItem()).getNamespace().equals("sophisticatedbackpacks")) return false; for (var c : s.getComponents()) if (String.valueOf(c.value()).contains("feeding_upgrade")) return true; return false; }
+    /** The player carries or wears a backpack with a feeding upgrade. It eats by itself from what's in there, which nobody outside can see: as long as the player isn't hungry there's food in it. */
+    static boolean feeds(LocalPlayer p) {
+        if (Math.abs(p.tickCount - fedAt) >= 100) { fedAt = p.tickCount; feeds = false; if (net.neoforged.fml.ModList.get().isLoaded("sophisticatedbackpacks")) { for (ItemStack s : p.getInventory().items) feeds |= feeding(s); for (ItemStack s : p.getInventory().armor) feeds |= feeding(s); feeds |= feeding(p.getOffhandItem()); for (ItemStack s : Extras.worn(p, "back")) feeds |= feeding(s); } }
+        return feeds && p.getFoodData().getFoodLevel() > 8;
+    }
+
+    /** Once: everything out, the player's own things too */
+    static boolean all; private static String saved = "", savedFor = "";
+    private static java.nio.file.Path file() { var p = net.minecraft.client.Minecraft.getInstance().player; return p == null ? null : Report.folder().resolve("backpack-" + p.getGameProfile().getName() + "-" + Where.key() + ".txt"); }
+    /** What it put in is written down: after a crash or a lost connection it still has to come out again. */
+    static void save() {
+        var p = net.minecraft.client.Minecraft.getInstance().player; if (p == null) return; StringBuilder b = new StringBuilder(); ours.forEach((k, n) -> { try { ItemStack s = new ItemStack(k.item); s.applyComponents(k.tag); b.append(n).append(' ').append(s.save(p.registryAccess())).append('\n'); } catch (RuntimeException e) { /* can't be written down */ } });
+        if (b.toString().equals(saved)) return; saved = b.toString(); try { java.nio.file.Files.createDirectories(file().getParent()); java.nio.file.Files.writeString(file(), saved); } catch (java.io.IOException e) { /* then only in memory */ }
+    }
+    private static void load() {
+        var p = net.minecraft.client.Minecraft.getInstance().player; if (p == null || (p.getGameProfile().getName() + Where.key()).equals(savedFor)) return; savedFor = p.getGameProfile().getName() + Where.key(); ours.clear();
+        try { saved = java.nio.file.Files.exists(file()) ? java.nio.file.Files.readString(file()) : ""; for (String l : saved.split("\n")) try { int at = l.indexOf(' '); if (at < 1) continue; ItemStack s = ItemStack.parseOptional(p.registryAccess(), net.minecraft.nbt.TagParser.parseTag(l.substring(at + 1))); if (!s.isEmpty()) ours.merge(Key.of(s), Integer.parseInt(l.substring(0, at)), Integer::sum); } catch (com.mojang.brigadier.exceptions.CommandSyntaxException | RuntimeException e) { /* one odd line */ } } catch (java.io.IOException e) { saved = ""; }
+        if (!ours.isEmpty()) RunLog.add("There's still loot of mine in the backpack: " + ours.values().stream().mapToInt(i -> i).sum() + " items");
+    }
+    static void forget() { savedFor = ""; }
+    private static boolean storage(Slot x) { String c = x.getClass().getName().toLowerCase(Locale.ROOT); return !(c.contains("upgrade") || c.contains("craft") || c.contains("result") || c.contains("filter")); }
+
+    static void reset() { load(); clicks.clear(); skip.clear(); tries = 0; last = null; none = full = asked = false; stashed = 0; wait = 0; }
     static void abort() { asked = false; wait = 0; clicks.clear(); last = null; }
     static boolean busy() { return asked; }
     static int held(Item i) { int n = 0; for (var e : ours.entrySet()) if (e.getKey().item == i) n += e.getValue(); return n; }
-    static boolean holding() { return !none && !ours.isEmpty(); }
+    static boolean holding() { load(); return !none && (all || !ours.isEmpty()); }
     static boolean usable() { return Fighter.BACKPACK.get() && !none && !full && net.neoforged.fml.ModList.get().isLoaded("sophisticatedbackpacks"); }
     private static boolean mine(LocalPlayer p) { return p.containerMenu.getClass().getName().contains("sophisticatedbackpacks"); }
 
@@ -73,7 +97,7 @@ final class Pack {
     private static void note(LocalPlayer p) {
         if (last == null) return;
         int n = was - count(p, last);
-        if (n > 0) { ours.merge(last, n, Integer::sum); moved += n; stashed += n; } else skip.add(last);
+        if (n > 0) { ours.merge(last, n, Integer::sum); save(); moved += n; stashed += n; } else skip.add(last);
         last = null;
     }
 
@@ -90,19 +114,22 @@ final class Pack {
 
     /** Takes back what it put in, as much as fits. True while it's at it. */
     static boolean unload(LocalPlayer p) {
-        if (none || !asked && ours.isEmpty()) return false;
+        if (none || !asked && ours.isEmpty() && !all) { if (none) all = false; return false; }
         if (!opened(p)) return !none;
         if (++step % Lag.gap() != 0) return true;
         if (!clicks.isEmpty()) { int[] c = clicks.poll(); Gear.click(p, p.containerMenu, c[0], c[1], ClickType.PICKUP); return true; }
         if (last != null) {
             int n = count(p, last) - was;
-            if (n <= 0) skip.add(last); else { int left = ours.getOrDefault(last, 0) - n; if (left > 0) ours.put(last, left); else ours.remove(last); }
+            if (n <= 0) skip.add(last); else { int left = ours.getOrDefault(last, 0) - n; if (left > 0) ours.put(last, left); else ours.remove(last); save(); }
             last = null;
         }
+        if (all && Gear.free(p) > 1) { boolean feeds = feeds(p) || Extras.worn(p, "back").stream().anyMatch(Pack::feeding); for (Slot x : p.containerMenu.slots) { ItemStack s = x.getItem();
+            if (s.isEmpty() || x.container == p.getInventory() || !storage(x) || !x.mayPickup(p) || skip.contains(Key.of(s)) || feeds && s.has(net.minecraft.core.component.DataComponents.FOOD)) continue;
+            last = Key.of(s); was = count(p, last); Gear.click(p, p.containerMenu, x.index, 0, ClickType.QUICK_MOVE); return true; } }
         // stacks that are all Vanta's first, then its share of the ones that also hold the player's own
         if (Gear.free(p) > 1) for (int part = 0; part < 2; part++) for (Slot x : p.containerMenu.slots) {
             ItemStack s = x.getItem();
-            if (s.isEmpty() || x.container == p.getInventory() || !ours.containsKey(Key.of(s)) || skip.contains(Key.of(s)) || !x.mayPickup(p) || x.getClass().getName().toLowerCase(Locale.ROOT).contains("upgrade")) continue;
+            if (s.isEmpty() || x.container == p.getInventory() || !ours.containsKey(Key.of(s)) || skip.contains(Key.of(s)) || !x.mayPickup(p) || !storage(x)) continue;
             int owed = ours.get(Key.of(s)), has = s.getCount();
             if (part == 0 && has > owed) continue;
             last = Key.of(s); was = count(p, last);
@@ -111,7 +138,7 @@ final class Pack {
             return true;
         }
         if (done++ < 3) return true;
-        if (Gear.free(p) > 1) ours.clear(); // whatever isn't there any more was taken out by someone else
+        if (Gear.free(p) > 1) { ours.clear(); all = false; save(); } // whatever isn't there any more was taken out by someone else
         full = false; skip.clear(); close(p);
         return false;
     }

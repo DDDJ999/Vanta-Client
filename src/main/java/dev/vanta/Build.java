@@ -21,7 +21,7 @@ import net.minecraft.world.phys.BlockHitResult;
 final class Build {
     /** A blueprint. at = which kind of block is at x, y, z; kind 0 is air. */
     static final class Print {
-        final String name; final int w, h, l; final int[] at; final List<BlockState> kinds;
+        final String name; int sink; final int w, h, l; final int[] at; final List<BlockState> kinds;
         private Item[] its;
         /** The item for a kind, worked out once */
         Item it(int k) { if (its == null || its.length != kinds.size()) { its = new Item[kinds.size()]; for (int i = 0; i < its.length; i++) its[i] = item(kinds.get(i)); } return its[k]; }
@@ -37,12 +37,13 @@ final class Build {
     // ---------------------------------------------------------------- reading blueprints
 
     static String problem = "";
-    static Print read(Path f) {
+    static Print read(Path f) { return read(f, null); }
+    static Print read(Path f, String as) {
         problem = ""; unknown.clear(); source = f;
         try {
             if (Files.size(f) > 30_000_000) throw new IOException("the file is too big");
             CompoundTag t = Nbt.read(f);
-            String n = f.getFileName().toString(), low = n.toLowerCase(Locale.ROOT); n = n.substring(0, n.lastIndexOf('.'));
+            String n = f.getFileName().toString(), low = n.toLowerCase(Locale.ROOT); n = n.substring(0, n.lastIndexOf('.')); if (as != null) n = as;
             return low.endsWith(".litematic") ? litematic(t, n) : low.endsWith(".nbt") ? structure(t, n) : sponge(t.contains("Schematic", 10) ? t.getCompound("Schematic") : t, n);
         } catch (IOException | RuntimeException e) { problem = "I can't read this file: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()); return null; }
     }
@@ -79,7 +80,7 @@ final class Build {
     }
     private static IllegalArgumentException broken(String what) { return new IllegalArgumentException("it's damaged, " + what); }
     private static Print structure(CompoundTag t, String name) {
-        ListTag s = t.getList("size", 3); size(s.getInt(0), s.getInt(1), s.getInt(2)); Print b = new Print(name, s.getInt(0), s.getInt(1), s.getInt(2));
+        ListTag s = t.getList("size", 3); size(s.getInt(0), s.getInt(1), s.getInt(2)); Print b = new Print(name, s.getInt(0), s.getInt(1), s.getInt(2)); b.sink = Math.max(0, Math.min(b.h - 1, t.getInt("sink")));
         ListTag pal = t.contains("palettes", 9) ? t.getList("palettes", 9).getList(0) : t.getList("palette", 10); known(pal); int[] k = new int[pal.size()]; for (int i = 0; i < k.length; i++) k[i] = b.kind(NbtUtils.readBlockState(blocks(), pal.getCompound(i)));
         BitSet had = new BitSet(b.at.length);
         for (Tag x : t.getList("blocks", 10)) {
@@ -94,7 +95,7 @@ final class Build {
 
     /** What it takes to place this, or null for things that come by themselves, such as the upper half of a door. */
     static Item item(BlockState s) {
-        if (s.isAir() || s.getBlock() instanceof LiquidBlock || s.is(Blocks.PISTON_HEAD) || s.is(Blocks.MOVING_PISTON) || s.is(Blocks.FIRE) || s.is(Blocks.NETHER_PORTAL)) return null;
+        if (s.isAir() || s.is(Blocks.STRUCTURE_VOID) || s.getBlock() instanceof LiquidBlock || s.is(Blocks.PISTON_HEAD) || s.is(Blocks.MOVING_PISTON) || s.is(Blocks.FIRE) || s.is(Blocks.NETHER_PORTAL)) return null;
         if (s.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF) && s.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.UPPER || s.hasProperty(BlockStateProperties.BED_PART) && s.getValue(BlockStateProperties.BED_PART) == BedPart.HEAD) return null;
         Item i = s.is(Blocks.DIRT_PATH) || s.is(Blocks.FARMLAND) || s.is(Blocks.GRASS_BLOCK) ? Items.DIRT : s.getBlock().asItem(); return i == Items.AIR ? null : i;
     }
@@ -128,7 +129,7 @@ final class Build {
         } catch (RuntimeException e) { forget(); return ""; }
     }
     private static void fresh(Print b, Home.Spot s) {
-        settled.clear(); never.clear(); turns.clear(); tested.clear(); easy.clear(); lean = false; tired = 0; least = 1 << 30; paceAt = 0;
+        settled.clear(); never.clear(); hole = null; holeFor = 0; filled.clear(); turns.clear(); tested.clear(); easy.clear(); lean = false; tired = 0; least = 1 << 30; paceAt = 0;
         print = b; from = source; site = s; asked = clearing = sent = loose = false; left = -1; total = rounds = 0; dry = idle = loads = 0; last = low = 1 << 30; since = 0; packed = false; bad.clear(); cantGet.clear(); load = null;
         for (int k : b.at) if (k != 0 && b.it(k) != null) total++;
     }
@@ -139,7 +140,7 @@ final class Build {
     static String way(LocalPlayer p, Print b, BlockPos o) {
         for (int x = 0; x < b.w + 15; x += 16) for (int z = 0; z < b.l + 15; z += 16) if (!p.level().hasChunk(o.getX() + Math.min(x, b.w - 1) >> 4, o.getZ() + Math.min(z, b.l - 1) >> 4)) return "far"; // what isn't loaded looks empty
         int solid = 0, stuff = 0, built = 0; BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos();
-        for (int y = 0; y < b.h; y++) for (int z = 0; z < b.l; z++) for (int x = 0; x < b.w; x++) { m.set(o.getX() + x, o.getY() + y, o.getZ() + z); BlockState s = p.level().getBlockState(m); if (s.canBeReplaced() || s.getBlock() == b.get(x, y, z).getBlock()) continue; solid++; if (s.hasBlockEntity()) stuff++; else if (Inside.made(s) && Base.inside(p.level(), m)) built++; }
+        for (int y = 0; y < b.h; y++) for (int z = 0; z < b.l; z++) for (int x = 0; x < b.w; x++) { m.set(o.getX() + x, o.getY() + y, o.getZ() + z); BlockState s = p.level().getBlockState(m); if (s.canBeReplaced() || s.getBlock() == b.get(x, y, z).getBlock() || b.get(x, y, z).is(Blocks.STRUCTURE_VOID)) continue; if (y >= b.sink) solid++; if (s.hasBlockEntity()) stuff++; else if (Inside.made(s) && Base.inside(p.level(), m)) built++; }
         return stuff > 0 ? "machines" : solid > 12 || built > 0 ? "" + solid : null;
     }
     /** Starts here: the corner is where the player stands, and it goes to the south-east. */
@@ -147,7 +148,7 @@ final class Build {
         if (!Home.set() || Home.chests().isEmpty()) return "Set your home and add a chest on the Work page first.";
         if (b == null) return "Pick a blueprint first.";
         if (BaritoneLink.guessing()) return "Building needs the \"api\" version of Baritone.";
-        fresh(b, Home.Spot.of(p));
+        fresh(b, new Home.Spot(Home.Spot.of(p).dim(), p.blockPosition().below(b.sink)));
         String no = way(p, b, site.pos());
         showing = false; if (no != null) { if (no.equals("far")) return "Part of that spot is too far away to see. Stand closer to its middle, or raise the render distance."; if (no.equals("machines")) return "There are chests or machines in that spot. Pick another one."; ask(p, no); return null; }
         String by = manual(b); if (!by.isEmpty()) Fighter.say("This blueprint has " + by + " in it. I don't place that, so it's for you at the end."); Shift.startBuild(); return null;
@@ -161,13 +162,18 @@ final class Build {
     static void answer(LocalPlayer p, boolean yes) { if (asked && !site.here(p)) asked = false; if (!asked) { Fighter.say("I'm not asking anything right now."); return; } asked = false; if (yes) { clearing = true; Shift.startBuild(); } else elsewhere(p); }
     /** Every tick, also before it has begun. */
     static void tick(LocalPlayer p) { if (asked && !site.here(p)) asked = false; if (asked && System.currentTimeMillis() - askedAt > 60_000) { asked = false; Fighter.say("No answer, so I'm looking for a better spot."); elsewhere(p); } }
+    /** Finds a place for it by itself, as close by as it can. Null when it has begun, otherwise why not. */
+    static String near(LocalPlayer p, Print b) {
+        if (!Home.set() || Home.chests().isEmpty()) return "Set your home and add a chest on the Work page first."; if (BaritoneLink.guessing()) return "Building needs the \"api\" version of Baritone.";
+        fresh(b, Home.Spot.of(p)); showing = false; elsewhere(p); return null;
+    }
     /** The flattest, closest place around that's big enough. */
     private static void elsewhere(LocalPlayer p) {
         Print b = print; if (b == null) return; int checks = 0, most = 6_000_000 / Math.max(1, b.at.length) + 3; BlockPos c = p.blockPosition(), best = null; double top = 1e9;
         for (int r = 0; r <= 160; r += 8) { for (int x = -r; x <= r; x += 8) for (int z = -r; z <= r; z += 8) { if (Math.max(Math.abs(x), Math.abs(z)) != r) continue;
             int lo = 1 << 30, hi = -(1 << 30); boolean ok = true; int step = Math.max(2, Math.max(b.w, b.l) / 12);
             for (int i = 0; i < b.w + step && ok; i += step) for (int j = 0; j < b.l + step; j += step) { int a = c.getX() + x + Math.min(i, b.w - 1), d = c.getZ() + z + Math.min(j, b.l - 1); if (!p.level().hasChunk(a >> 4, d >> 4)) { ok = false; break; } int h = Loops.ground(p.level(), a, d); lo = Math.min(lo, h); hi = Math.max(hi, h); if (hi - lo > 3 || !p.level().getFluidState(new BlockPos(a, h - 1, d)).isEmpty()) { ok = false; break; } }
-            if (!ok) continue; double v = (hi - lo) * 30 + r + Math.abs(hi - c.getY()) * 8; BlockPos o = new BlockPos(c.getX() + x, hi, c.getZ() + z); if (v < top && ++checks <= most && way(p, b, o) == null) { top = v; best = o; } }
+            if (!ok) continue; double v = (hi - lo) * 30 + r + Math.abs(hi - c.getY()) * 8; BlockPos o = new BlockPos(c.getX() + x, hi - b.sink, c.getZ() + z); if (v < top && ++checks <= most && way(p, b, o) == null) { top = v; best = o; } }
             if (best != null && r > 40) break; }
         if (best == null) { Fighter.say("I found no flat spot of " + b.w + " x " + b.l + " around here. Go somewhere flatter and start again."); return; }
         site = new Home.Spot(p.level().dimension().location().toString(), best); Waypoints.save("Vanta build", site, 0x4AE0C0); Fighter.say("Building at " + site.nice() + " instead."); Shift.startBuild();
@@ -216,8 +222,8 @@ final class Build {
     /** Where to come back to: next to the building, on the ground, not inside it. */
     static Home.Spot beside(LocalPlayer p) {
         BlockPos o = site.pos();
-        for (int[] d : new int[][]{{-2, -2}, {print.w + 1, -2}, {-2, print.l + 1}, {print.w + 1, print.l + 1}, {-4, print.l / 2}, {print.w + 3, print.l / 2}}) { int x = o.getX() + d[0], z = o.getZ() + d[1]; if (!p.level().hasChunk(x >> 4, z >> 4)) continue; int y = p.level().getHeight(Heightmap.Types.MOTION_BLOCKING, x, z); if (Math.abs(y - o.getY()) <= 3 && p.level().getFluidState(new BlockPos(x, y - 1, z)).isEmpty()) return spot = new Home.Spot(site.dim(), new BlockPos(x, y, z)); }
-        return spot = new Home.Spot(site.dim(), o.offset(-2, 0, -2));
+        for (int[] d : new int[][]{{-2, -2}, {print.w + 1, -2}, {-2, print.l + 1}, {print.w + 1, print.l + 1}, {-4, print.l / 2}, {print.w + 3, print.l / 2}}) { int x = o.getX() + d[0], z = o.getZ() + d[1]; if (!p.level().hasChunk(x >> 4, z >> 4)) continue; int y = p.level().getHeight(Heightmap.Types.MOTION_BLOCKING, x, z); if (Math.abs(y - o.getY() - print.sink) <= 3 && p.level().getFluidState(new BlockPos(x, y - 1, z)).isEmpty()) return spot = new Home.Spot(site.dim(), new BlockPos(x, y, z)); }
+        return spot = new Home.Spot(site.dim(), o.offset(-2, print.sink, -2));
     }
     /** Can't go on right now: does its ordinary mining for a while instead of standing around, then tries again with everything open. */
     static long until; static long PAUSE = 30 * 60_000; private static long told; private static boolean wrapping; private static int tired, least = 1 << 30;
@@ -284,15 +290,30 @@ final class Build {
     private static boolean hands, walking; private static int rest, placed, handFor, aim; private static BlockPos cell; private static BlockHitResult hit; private static float yaw, pitch; private static final Map<BlockPos, Integer> bad = new HashMap<>();
     /** Full, plain blocks that look the same however they're placed. */
     private static boolean plain(BlockState s) { return s == s.getBlock().defaultBlockState() && !s.hasProperty(BlockStateProperties.HORIZONTAL_FACING) && !s.hasProperty(BlockStateProperties.FACING) && !s.hasProperty(BlockStateProperties.SLAB_TYPE) && !s.hasProperty(BlockStateProperties.ATTACH_FACE) && !s.hasProperty(BlockStateProperties.AXIS) && s.isCollisionShapeFullBlock(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, BlockPos.ZERO); }
+    private static boolean hollow(LocalPlayer p, BlockPos m) {
+        BlockPos g = m.below().immutable(), o = site.pos(); int x = g.getX() - o.getX(), y = g.getY() - o.getY(), z = g.getZ() - o.getZ(); if (hole != null || filled.contains(g) || y >= 0 && !print.get(x, y, z).is(Blocks.STRUCTURE_VOID)) return false;
+        if (!p.level().getBlockState(g).canBeReplaced() || p.level().getBlockState(g.below()).getCollisionShape(p.level(), g.below()).isEmpty()) return false; hole = g; return true;
+    }
+    private static BlockPos hole; private static int holeFor; private static final Set<BlockPos> filled = new HashSet<>();
+    /** Ground that got dug away while walking around, under something that has to stand on it: a block goes back in. */
+    private static Boolean fill(LocalPlayer p) {
+        if (++holeFor > 300 || !p.level().getBlockState(hole).canBeReplaced()) { filled.add(hole); never.remove(hole.above()); RunLog.add("Filled the ground at " + hole.toShortString()); hole = null; holeFor = 0; BaritoneLink.command("cancel"); placed++; return null; }
+        int s = -1; for (int k = 0; k < 36 && s < 0; k++) { ItemStack q = p.getInventory().getItem(k); if (q.is(net.minecraft.tags.ItemTags.DIRT) || q.is(net.minecraft.tags.ItemTags.STONE_CRAFTING_MATERIALS) || q.is(Items.NETHERRACK) || q.is(Items.STONE)) s = k; } if (s < 0) { filled.add(hole); hole = null; holeFor = 0; return null; }
+        if (p.getBoundingBox().intersects(new net.minecraft.world.phys.AABB(hole)) || p.getEyePosition().distanceTo(net.minecraft.world.phys.Vec3.atCenterOf(hole)) > 4.2) { if (holeFor % 40 == 1) for (Direction d : Direction.Plane.HORIZONTAL) { BlockPos q = hole.relative(d, 2).above(); if (p.level().getBlockState(q).getCollisionShape(p.level(), q).isEmpty() && p.level().getBlockState(q.above()).getCollisionShape(p.level(), q.above()).isEmpty() && !p.level().getBlockState(q.below()).canBeReplaced()) { BaritoneLink.command("goto " + q.getX() + " " + q.getY() + " " + q.getZ()); break; } } return null; }
+        if (BaritoneLink.working()) { BaritoneLink.command("cancel"); return null; } if (p.containerMenu != p.inventoryMenu) { p.closeContainer(); return null; } if (holeFor % Math.max(6, Lag.gap()) != 0) return null;
+        if (s >= 9) { Gear.click(p, p.inventoryMenu, s, 8, net.minecraft.world.inventory.ClickType.SWAP); return null; } if (p.getInventory().selected != s) { p.getInventory().selected = s; return null; }
+        var at = net.minecraft.world.phys.Vec3.atBottomCenterOf(hole); Fighter.look(p, at); Minecraft.getInstance().gameMode.useItemOn(p, net.minecraft.world.InteractionHand.MAIN_HAND, new BlockHitResult(at, Direction.UP, hole.below(), false)); p.swing(net.minecraft.world.InteractionHand.MAIN_HAND); return null;
+    }
     /** Null while at it. True when it placed something, false when there was nothing it could do. */
     private static Boolean hand(LocalPlayer p) {
         Shift.note = "building " + print.name + (left >= 0 && total > 0 ? ", " + (100 - 100 * left / Math.max(1, total)) + "%" : "");
+        if (hole != null) return fill(p);
         if (cell == null) {
             BlockPos o = site.pos(); double top = 1e9; BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos(); int n = 0;
             if (queue.isEmpty()) { for (int y = 0; y < print.h; y++) for (int z = 0; z < print.l; z++) for (int x = 0; x < print.w; x++) {
                 int kd = print.at[(y * print.l + z) * print.w + x]; if (kd == 0) continue; BlockState w = print.kinds.get(kd); Item i = print.it(kd); if (i == null) continue; m.set(o.getX() + x, o.getY() + y, o.getZ() + z); if (!p.level().isLoaded(m)) continue; done(p, m, x, y, z, w); if (there.get((y * print.l + z) * print.w + x)) continue; n++;
-                if (!has(p, m, w)) continue; if (!support(p, m, w)) never.add(m.immutable()); else if (bad.getOrDefault(m, 0) < 3) { never.remove(m); if (queue.size() < 256) queue.add(m.immutable()); }
-            } left = n; }
+                if (!has(p, m, w)) continue; if (!support(p, m, w)) { never.add(m.immutable()); hollow(p, m); } else if (bad.getOrDefault(m, 0) < 3) { never.remove(m); if (queue.size() < 256) queue.add(m.immutable()); }
+            } left = n; if (hole != null) { holeFor = 0; return null; } }
             for (var it = queue.iterator(); it.hasNext(); ) { // the closest of those
                 BlockPos c = it.next(); int x = c.getX() - o.getX(), y = c.getY() - o.getY(), z = c.getZ() - o.getZ(); BlockState w = print.get(x, y, z); done(p, c, x, y, z, w); int b = bad.getOrDefault(c, 0);
                 if (there.get((y * print.l + z) * print.w + x) || b >= 3 || !has(p, c, w) || !support(p, c, w)) { it.remove(); continue; }
@@ -328,7 +349,7 @@ final class Build {
         int s = -1; for (int k = 0; k < 36 && s < 0; k++) if (p.getInventory().getItem(k).is(i)) s = k; if (s < 0) return null;
         if (s >= 9) { Gear.click(p, p.inventoryMenu, s, 8, net.minecraft.world.inventory.ClickType.SWAP); return null; }
         p.getInventory().selected = s;
-        if (aim == 0) { if (!plan(p, want, p.getInventory().getItem(s))) { if (bad.getOrDefault(cell, 0) == 2) never.add(cell); failed(p, "no way to place it like that"); return null; } aim = 1; }
+        if (aim == 0) { if (!plan(p, want, p.getInventory().getItem(s))) { if (hollow(p, cell)) { cell = null; holeFor = 0; return null; } if (bad.getOrDefault(cell, 0) == 2) never.add(cell); failed(p, "no way to place it like that"); return null; } aim = 1; }
         p.setYRot(yaw); p.setXRot(pitch); if (aim++ < 2) return null; // the server has to know where it looks before it places
         boolean sneak = sneaks(want, p.level().getBlockState(hit.getBlockPos())), was = p.input.shiftKeyDown; if (sneak) { p.input.shiftKeyDown = true; Pots.sneak(true); }
         Minecraft.getInstance().gameMode.useItemOn(p, net.minecraft.world.InteractionHand.MAIN_HAND, hit); p.input.shiftKeyDown = was; if (sneak) Pots.sneak(false); p.swing(net.minecraft.world.InteractionHand.MAIN_HAND); aim = 0; return null;
@@ -395,7 +416,7 @@ final class Build {
     static Print shown; // on the Build page
     static void draw(net.neoforged.neoforge.client.event.RenderLevelStageEvent e) {
         var mc = Minecraft.getInstance(); var p = mc.player; if (e.getStage() != net.neoforged.neoforge.client.event.RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS || p == null) return;
-        Print b = active() || asked ? print : showing ? shown : null; if (b == null) return; BlockPos o = active() || asked ? site.pos() : p.blockPosition(); if (o.distSqr(p.blockPosition()) > 200 * 200) return;
+        Print b = active() || asked ? print : showing ? shown : null; if (b == null) return; BlockPos o = active() || asked ? site.pos() : p.blockPosition().below(b.sink); if (o.distSqr(p.blockPosition()) > 200 * 200) return;
         var c = e.getCamera().getPosition(); var src = mc.renderBuffers().bufferSource(); var pose = e.getPoseStack(); pose.pushPose(); pose.translate(o.getX() - c.x, o.getY() - c.y, o.getZ() - c.z);
         net.minecraft.client.renderer.LevelRenderer.renderLineBox(pose, src.getBuffer(net.minecraft.client.renderer.RenderType.lines()), 0, 0, 0, b.w, b.h, b.l, 0.29f, 0.88f, 0.75f, 1); pose.popPose(); src.endBatch(net.minecraft.client.renderer.RenderType.lines());
     }

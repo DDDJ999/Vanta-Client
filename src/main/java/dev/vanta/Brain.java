@@ -90,13 +90,16 @@ final class Brain {
             return post(body(words, notes, true)).thenCompose(r -> r.statusCode() == 400 ? post(body(words, notes, false)) : CompletableFuture.completedFuture(r)).thenApply(r -> { if (r.statusCode() != 200) throw new IllegalStateException("it answered with error " + r.statusCode()); return JsonParser.parseString(r.body()).getAsJsonObject().getAsJsonObject("message").get("content").getAsString(); }); })
             .whenComplete((text, x) -> mc.execute(() -> { busy = false; if (mc.player == null || mc.level != level) return;
                 if (x != null) { looked = 0; RunLog.add("The local AI didn't answer: " + x); Fighter.say("My AI didn't answer in time. " + other); return; } if (text == null) { Fighter.say(other); return; }
-                try { Fighter.say(act(mc.player, text, other)); } catch (RuntimeException | LinkageError e) { Report.crashed(e); Fighter.say(other); } }));
+                try { Fighter.say(act(mc.player, text, other, Talk.question(words))); } catch (RuntimeException | LinkageError e) { Report.crashed(e); Fighter.say(other); } }));
     }
     private static final java.util.regex.Pattern MANY = java.util.regex.Pattern.compile("^(?:get|make|craft|keep|bring|cook)\\b.*"), MAY = java.util.regex.Pattern.compile("^(?:get|make|craft|keep|bring|cook|mine|farm|hunt|where|how many|sort|come home|gear up|look for loot|harvest|go to|find|what are you doing|pause|continue|stop)\\b.*");
     /** Does what came back, as if the player had said it, but only the harmless kinds of things. */
-    static String act(LocalPlayer p, String text, String other) {
+    static String act(LocalPlayer p, String text, String other) { return act(p, text, other, false); }
+    private static final java.util.regex.Pattern ASKS = java.util.regex.Pattern.compile("^(?:where|how many|what are you doing)\\b.*");
+    /** asked: it was only a question, so nothing may start and no setting may change, whatever the AI makes of it */
+    static String act(LocalPlayer p, String text, String other, boolean asked) {
         String t = text.replaceAll("(?s)<think>.*?</think>", "").trim(); int a = t.indexOf('{'), z = t.lastIndexOf('}'); if (a < 0 || z < a) return other; JsonObject o; try { o = JsonParser.parseString(t.substring(a, z + 1)).getAsJsonObject(); } catch (JsonParseException | IllegalStateException e) { return other; }
-        List<String> l = new ArrayList<>(); if (o.get("commands") instanceof JsonArray c) for (JsonElement e : c) if (e.isJsonPrimitive()) { String s = e.getAsString().trim().toLowerCase(Locale.ROOT); if (s.length() < 120 && MAY.matcher(s).matches()) l.add(s); }
+        List<String> l = new ArrayList<>(); if (o.get("commands") instanceof JsonArray c) for (JsonElement e : c) if (e.isJsonPrimitive()) { String s = e.getAsString().trim().toLowerCase(Locale.ROOT); if (s.length() < 120 && (asked ? ASKS : MAY).matcher(s).matches()) l.add(s); }
         if (l.size() > 1 && !l.stream().allMatch(s -> MANY.matcher(s).matches())) l = l.subList(0, 1); if (l.size() > 5) l = l.subList(0, 5);
         String said = o.get("answer") instanceof JsonPrimitive q ? q.getAsString().replaceAll("[\\p{Cntrl}\u00a7]+", " ").trim() : ""; if (said.length() > 300) said = said.substring(0, 300) + "..."; if (l.isEmpty()) return said.isEmpty() ? other : said;
         StringBuilder b = new StringBuilder(); for (String s : l) { RunLog.add("The local AI understood: " + s); b.append(b.isEmpty() ? "" : " ").append(Talk.hear(p, s)); } return b.toString();

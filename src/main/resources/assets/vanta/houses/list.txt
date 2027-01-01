@@ -1,0 +1,98 @@
+aqua_base	Aqua base	Other	3009	25x27x38
+aqua_base_improved	Aqua base 2	Other	3339	25x27x38
+automated_bamboo_farm	Automated bamboo farm	Farm	419	5x13x13
+automated_farm	Automated farm	Farm	392	16x4x12
+automated_melon_farm	Automated melon farm	Farm	245	5x6x12
+barn_advanced	Barn 3	Farm	1734	30x9x35
+barn_improved	Barn 2	Farm	2074	15x15x33
+bee_farm	Bee farm	Farm	1033	17x13x13
+beef_farm	Beef farm	Farm	40	8x2x8
+berry_farm	Berry farm	Farm	50	3x3x10
+cactus_farm	Cactus farm	Farm	78	5x6x5
+chicken_coop	Chicken coop	Farm	214	14x6x6
+chicken_coop_improved	Chicken coop 2	Farm	773	11x9x11
+defense_bunker	Defense bunker	Other	2340	32x17x32
+elevated_farm	Elevated farm	Farm	405	13x5x13
+ender_gateway	Ender gateway	Other	1974	17x24x17
+fish_pond	Fish pond	Farm	885	32x14x31
+grassy_plain	Grassy plain	Other	20	14x1x13
+green_house_advanced	Big greenhouse	Farm	5483	29x13x35
+green_house_improved	Greenhouse	Farm	1774	16x10x32
+horse_stable	Horse stable	Farm	197	8x11x10
+horse_stable_advanced	Horse stable 3	Farm	1955	17x8x34
+house_advanced_estate	Estate	House	8427	61x28x49
+house_advanced_manor	Manor	House	3982	25x21x37
+house_advanced_workshop	Workshop	House	5020	29x19x22
+house_basic	Basic house	House	561	14x12x13
+house_cabin	Cabin	House	1131	17x16x18
+house_campsite	Campsite	House	734	13x9x19
+house_desert	Desert house	House	673	17x8x17
+house_desert_2	Desert house 2	House	361	15x11x15
+house_hobbit	Hobbit hole	House	664	16x14x15
+house_improved_acacia	Acacia house	House	2850	32x19x32
+house_improved_acacia_2	Acacia house 2	House	2638	32x21x32
+house_improved_cottage	Cottage	House	2852	22x33x38
+house_improved_crimson	Crimson house	House	2467	25x12x25
+house_improved_earthen	Earthen home	House	869	16x16x16
+house_improved_hobbit	Hobbit house	House	3176	41x16x28
+house_improved_jungle	Jungle house	House	1346	17x42x17
+house_improved_modern	Modern house 3	House	3964	40x19x40
+house_improved_mountain	Mountain house	House	2010	21x12x22
+house_improved_nether	Nether house	House	1735	17x21x16
+house_improved_spruce	Spruce house	House	2458	32x23x32
+house_improved_tower	Big tower house	House	5837	35x43x36
+house_izba	Izba	House	1202	15x13x24
+house_loft	Loft	House	648	16x10x13
+house_modern	Modern house	House	514	11x9x16
+house_mushroom	Mushroom house	House	929	17x18x15
+house_ranch	Ranch	House	575	11x8x21
+house_snow	Snow house	House	554	17x8x17
+house_sub_aqua	Underwater house	House	647	13x13x10
+house_tower	Tower house	House	2508	21x32x16
+house_tree	Treehouse	House	1505	19x42x19
+instant_bridge	Instant bridge	Other	53	5x3x7
+jail	Jail	Other	1875	28x11x33
+machinery_tower	Machinery tower	Other	1124	16x12x16
+magic_temple	Magic temple	Other	455	12x12x13
+mineshaft_entrance	Mineshaft entrance	Other	154	7x6x7
+modern_apartment	Modern apartment	House	1418	12x22x11
+modern_bank	Modern bank	Other	1068	16x10x16
+modern_cinema	Modern cinema	Other	2901	20x11x34
+modern_construction_site	Modern construction site	Other	1803	37x15x31
+modern_cottage	Modern cottage	House	1100	16x16x16
+modern_gas_station	Modern gas station	Other	4125	39x13x36
+modern_hipster_fruit_stand	Modern hipster fruit stand	Other	3861	19x9x38
+modern_house	Modern house 2	House	1735	24x14x18
+modern_juice_shop	Modern juice shop	Other	2976	36x10x27
+modern_library	Modern library	Other	3657	38x12x23
+modern_mall_store	Modern mall store	Other	4470	31x14x27
+modern_mini_hotel	Modern mini hotel	House	1533	26x12x26
+modern_railway_station	Modern railway station	Other	3406	33x18x58
+modern_restaurant	Modern restaurant	Other	2943	39x10x30
+modern_tree_house	Modern treehouse	House	5443	41x41x41
+modern_walled_villa	Walled villa	House	12573	59x24x103
+modern_water_park	Modern water park	Other	2368	46x14x32
+monster_masher	Monster masher	Farm	2340	12x27x12
+multi_level_farm	Multi level farm	Farm	428	11x9x11
+mushroom_farm	Mushroom farm	Farm	181	10x5x9
+nether_gate	Nether gate	Other	1373	15x14x26
+nether_gate_tree	Nether gate tree	Other	520	16x20x16
+produce_farm	Produce farm	Farm	1976	32x8x32
+rabbit_hutch	Rabbit hutch	Farm	114	7x4x6
+saloon	Saloon	Other	1339	18x14x16
+ski_lodge	Ski lodge	House	4751	40x26x32
+sugar_cane_farm	Sugar cane farm	Farm	387	12x7x6
+town_hall	Town hall	Other	1608	27x10x27
+tree_farm	Tree farm	Farm	1679	38x7x38
+villager_house_angled	Small hut	House	96	5x6x6
+villager_house_blacksmith	Blacksmith	House	139	8x5x6
+villager_house_fenced	Hut with roof deck	House	129	5x6x6
+villager_house_flat	Tiny hut	House	89	5x5x6
+villager_house_long	Small long house	House	228	9x7x7
+warehouse	Warehouse	Other	2288	16x16x16
+warehouse_improved	Warehouse 2	Other	2492	16x16x16
+watch_tower	Watch tower	Other	509	9x16x9
+watch_tower_2	Watch tower 2	Other	895	12x34x13
+watch_tower_dark	Dark watch tower	Other	745	11x24x12
+welcome_center	Welcome center	Other	6938	19x24x48
+wind_mill	Wind mill	Other	1181	17x29x13

@@ -17,6 +17,8 @@ import net.minecraft.world.item.*;
 final class Where {
     record Box(Map<Item, Integer> has, long time) {}
     private static final Map<BlockPos, Box> boxes = new HashMap<>(); private static String on = ""; private static boolean dirty; private static long saved, until; private static List<BlockPos> lit = List.of(); private static BlockPos clicked; private static int open;
+    /** Which server or world this is, without its name */
+    static String key() { return Integer.toHexString(Fighter.HOME_ON.get().hashCode()); }
     private static Path file() { return Report.folder().resolve("chests-" + Integer.toHexString(on.hashCode()) + ".json"); }
     private static String here() { Home.Spot h = Home.spot(); return h == null || Home.foreign() ? "" : Fighter.HOME_ON.get() + " " + h.dim(); }
     static void look(LocalPlayer p, BlockPos at) {

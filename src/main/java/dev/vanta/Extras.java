@@ -87,6 +87,8 @@ final class Extras {
         } catch (ReflectiveOperationException | LinkageError | RuntimeException e) { lost = true; RunLog.add("I can't look into the Curios places: " + e); return null; }
     }
     private static int free(LocalPlayer p, String kind) { var h = places(p, kind); if (h == null) return 0; int n = 0; for (int i = 0; i < h.getSlots(); i++) if (h.getStackInSlot(i).isEmpty()) n++; return n; }
+    /** What's in the Curios places of this kind */
+    static List<ItemStack> worn(LocalPlayer p, String kind) { if (!ModList.get().isLoaded("curios")) return List.of(); var h = places(p, kind); List<ItemStack> l = new ArrayList<>(); if (h != null) for (int i = 0; i < h.getSlots(); i++) l.add(h.getStackInSlot(i)); return l; }
     /** An empty place, and not one of these on already. When Curios can't be asked, trying is fine: once each. */
     private static boolean room(LocalPlayer p, Item i) { String k = slot(i); var h = places(p, k); if (h == null) return lost; for (int n = 0; n < h.getSlots(); n++) if (h.getStackInSlot(n).is(i)) return false; return free(p, k) > 0; }
     private static Item heat; private static int heatAt = -99; private static boolean hot;

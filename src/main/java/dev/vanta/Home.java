@@ -52,6 +52,7 @@ final class Home {
     static void here(LocalPlayer p) {
         Spot old = spot(), now = Spot.of(p);
         boolean moved = old == null || old.pos().distSqr(now.pos()) > 32 * 32 || !old.dim().equals(now.dim());
+        if (moved && old != null && !foreign()) Move.remember(old);
         Fighter.put(Fighter.HOME_POS, now.write()); Fighter.put(Fighter.HOME_ON, where() == null ? "" : where());
         int n = Fighter.CHESTS.get().size();
         if (moved) { Fighter.put(Fighter.CHESTS, List.of()); Fighter.put(Fighter.KIT_BOX, ""); Fighter.put(Fighter.BIN, ""); if (n > 0) Fighter.say("That's a new place, so add your chests again."); }

@@ -16,10 +16,13 @@ final class Night {
     private static Path file() { return Report.folder().resolve("night-" + Minecraft.getInstance().getUser().getName().replaceAll("[^A-Za-z0-9_]", "") + ".json"); }
     /** A key or the mouse */
     static void touched() {
-        long t = System.currentTimeMillis(), gone = t - input; input = t; if (gone < AWAY) return; var p = Minecraft.getInstance().player; if (p == null || now.empty()) return;
-        Ideas.ask(p, "report", "Welcome back! " + line() + ".", "[Show me]");
+        long t = System.currentTimeMillis(), gone = t - input; input = t; long[] b = base; base = new long[]{now.worked, sum(), now.deaths, now.needs.size()}; if (gone < AWAY || b == null) return; var p = Minecraft.getInstance().player; if (p == null || now.worked - b[0] < 60 && sum() == b[1] && now.deaths == b[2]) return;
+        Ideas.ask(p, "report", "Welcome back! While you were gone: " + line(b) + ".", "[Show me]");
     }
-    static String line() { StringJoiner j = new StringJoiner(", "); j.add("I worked " + time(now.worked)); int n = now.got.values().stream().mapToInt(i -> i).sum(); if (n > 0) j.add("brought home " + n + " items"); if (now.deaths > 0) j.add("died " + (now.deaths == 1 ? "once" : now.deaths + " times")); if (!now.needs.isEmpty()) j.add((now.needs.size() == 1 ? "one thing needs" : now.needs.size() + " things need") + " you"); return j.toString(); }
+    /** How much there was the last time a key was touched: the greeting is only about what came after that */
+    private static long[] base; private static long sum() { return now.got.values().stream().mapToLong(i -> i).sum(); }
+    static String line() { return line(new long[4]); }
+    private static String line(long[] b) { StringJoiner j = new StringJoiner(", "); j.add("I worked " + time(Math.max(0, now.worked - b[0]))); long n = sum() - b[1], d = now.deaths - b[2], w = now.needs.size() - b[3]; if (n > 0) j.add("brought home " + n + " items"); if (d > 0) j.add("died " + (d == 1 ? "once" : d + " times")); if (w > 0) j.add((w == 1 ? "one thing needs" : w + " things need") + " you"); return j.toString(); }
     static String time(long s) { return s >= 3600 ? s / 3600 + "h " + s / 60 % 60 + "m" : Math.max(1, s / 60) + "m"; }
     static List<Map.Entry<Item, Integer>> best(Map<Item, Integer> m, int n) { return m.entrySet().stream().sorted((a, b) -> b.getValue() - a.getValue()).limit(n).toList(); }
     static void got(Item i, int n) { if (n > 0) { now.got.merge(i, n, Integer::sum); dirty = true; } }
@@ -34,7 +37,7 @@ final class Night {
         if (Shift.on && ++tick % 20 == 0) { now.worked++; if (now.from == 0) now.from = System.currentTimeMillis(); if (Shift.trips > trips) now.trips += Shift.trips - trips; if (Shift.escapes > escapes) now.escapes += Shift.escapes - escapes; trips = Shift.trips; escapes = Shift.escapes; dirty = true; }
         if (dirty && System.currentTimeMillis() - saved > 60_000) save();
     }
-    static void clear() { now = new Tale(); save(); }
+    static void clear() { now = new Tale(); base = null; save(); }
     static void open() { Fighter.openMenu("report"); }
     static String write(Tale t) { JsonObject o = new JsonObject(), g = new JsonObject(), m = new JsonObject(); o.addProperty("version", 1); o.addProperty("from", t.from); o.addProperty("worked", t.worked); o.addProperty("deaths", t.deaths); o.addProperty("escapes", t.escapes); o.addProperty("trips", t.trips); t.got.forEach((i, n) -> g.addProperty(BuiltInRegistries.ITEM.getKey(i).toString(), n)); t.made.forEach((i, n) -> m.addProperty(BuiltInRegistries.ITEM.getKey(i).toString(), n)); o.add("got", g); o.add("made", m); JsonArray a = new JsonArray(), b = new JsonArray(); t.needs.forEach(a::add); t.died.forEach(b::add); o.add("needs", a); o.add("died", b); return o.toString(); }
     static Tale parse(String s) {

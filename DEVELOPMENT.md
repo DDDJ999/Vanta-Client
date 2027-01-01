@@ -43,6 +43,17 @@ Classes ending in `Test` play through a job in a real game. They're left out of 
 
 Work on a branch of your own and open a pull request into `main`.
 
+## New in 4.0.2.9
+
+- `Move.java`: a small state machine that runs as `Shift.yard == 3`. Of a double chest it empties and takes one half at a time. What's still to fetch is kept in the config (`moving`), so it can go on after a restart.
+- `Houses.java`: the buildings in `assets/vanta/houses` (`list.txt`, one `.nbt` and one `.png` each). `structure_void` means "leave the ground as it is", and the number `sink` says how many layers belong below the floor.
+- `Craft`: a plan has a fixed number of tries. Whatever is left over afterwards gets tries of its own (`once`). `other()` tries every recipe and then asks the local AI, `now()` works out what can be made right now.
+- `Scoop.java`: lava and water as if they were recipes (`vanta:scoop/...`).
+- `Trip.protect()`: watching over the player.
+- `Talk.question()`: a question never starts anything, whatever the AI makes of it.
+- `Pack`: what it put into the backpack is saved in `vanta/backpack-<player>-<server>.txt`.
+- `Level.getBlockEntity` on a server level answers null from any other thread. Tests have to ask with `server.submit(...)`.
+
 ## New in 4.0.2.8
 
 - `Loops.java`: counts how often each helper pauses Baritone. Eight times in 45 seconds on the same few blocks and that helper is left out for 5 minutes (never eating, fighting or putting out fire). `story()` tells the last minutes without places, for `vanta why`, `vanta ask why ...` and `Solve`.

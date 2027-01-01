@@ -17,14 +17,14 @@ import net.neoforged.neoforge.common.Tags;
 /** The dark panel: work, blocks, travel, safety, mobs and other settings. */
 public class MenuScreen extends Screen {
     private static final int BG = 0xF0121218, SIDE = 0xFF0C0C11, CARD = 0xFF1D1D27, HOVER = 0xFF2A2A38, ACCENT = 0xFF9B5CFF, TEXT = 0xFFE8E6F0, DIM = 0xFF8E8AA0, GOOD = 0xFF7BE0A0, BAD = 0xFFFF7A8A;
-    private static final String[] TABS = {"Work", "Loot", "Farm", "Log", "Blocks", "Items", "Kit", "Rules", "Travel", "Safety", "Mobs", "Other", "Craft", "Build", "Find", "Team", "Map", "Mods", "Base", "Enchant", "Settings", "Stock", "Goal", "Clean", "Report", "Routine", "Where", "Colony", "PvP"};
+    private static final String[] TABS = {"Work", "Loot", "Farm", "Log", "Blocks", "Items", "Kit", "Rules", "Travel", "Safety", "Mobs", "Other", "Craft", "Build", "Find", "Team", "Map", "Mods", "Base", "Enchant", "Settings", "Stock", "Goal", "Clean", "Report", "Routine", "Where", "Colony", "PvP", "Move"};
     /** What's on the side, in this order. Everything else is a page behind Settings. */
     private static final String[] SIDE_TABS = Parts.here() ? new String[]{"Work", "Base", "Blocks", "Craft", "Build", "Loot", "Farm", "Find", "Travel", "Team", "PvP", "Log", "Settings"} : new String[]{"Work", "Base", "Blocks", "Craft", "Build", "Loot", "Farm", "Find", "Travel", "Team", "Log", "Settings"};
     private static final String[][] MORE = {{"Safety", "When to flee"}, {"Rules", "Stops, trash"}, {"Items", "Keep or throw"}, {"Kit", "What it packs"}, {"Mobs", "Attack or spare"}, {"Map", "JourneyMap"}, {"Mods", "Ultimine etc."}, {"Other", "Moving, sight"}};
     private static int index(String t) { for (int i = 0; i < TABS.length; i++) if (TABS[i].equals(t)) return i; return 0; }
     /** The page something belongs to when that isn't Settings */
-    private static String parent(int t) { return switch (TABS[t]) { case "Clean", "Where" -> "Base"; case "Stock", "Goal" -> "Craft"; case "Report" -> "Log"; case "Routine" -> "Work"; case "Colony" -> "Team"; default -> null; }; }
-    private static String title(String s) { return switch (s) { case "Clean" -> "Clean out"; case "Stock" -> "Keep in stock"; case "Where" -> "Where is it?"; case "Report" -> "While you were away"; case "Routine" -> "Daily routine"; case "Colony" -> "Job board"; default -> s; }; }
+    private static String parent(int t) { return switch (TABS[t]) { case "Clean", "Where", "Move" -> "Base"; case "Stock", "Goal" -> "Craft"; case "Report" -> "Log"; case "Routine" -> "Work"; case "Colony" -> "Team"; default -> null; }; }
+    private static String title(String s) { return switch (s) { case "Clean" -> "Clean out"; case "Stock" -> "Keep in stock"; case "Where" -> "Where is it?"; case "Move" -> "Move base"; case "Report" -> "While you were away"; case "Routine" -> "Daily routine"; case "Colony" -> "Job board"; default -> s; }; }
     private static boolean side(int t) { for (String x : SIDE_TABS) if (x.equals(TABS[t])) return true; return false; }
     private static int tab, page;
     private static String search = "", said = "";
@@ -179,10 +179,10 @@ public class MenuScreen extends Screen {
     }
     private void build() {
         stage = false; remember();
-        numbers.clear(); hold = null; labels.clear(); cards.clear(); box = null; pages = 1;
+        numbers.clear(); hold = null; labels.clear(); cards.clear(); box = null; pages = 1; framed = null; tags.clear(); waitFor = false;
         w = Math.min(width - 12, 430); h = Math.min(height - 12, 236); x0 = (width - w) / 2; y0 = (height - h) / 2; cx = x0 + 84; cw = w - 92;
         tabs();
-        switch (tab) { case 0 -> work(); case 1 -> loot(); case 2 -> hunt(); case 3 -> log(); case 4 -> blocks(); case 5 -> items(); case 6 -> kit(); case 7 -> rules(); case 8 -> travel(); case 9 -> safety(); case 10 -> mobs(); case 11 -> settings(); case 12 -> craft(); case 13 -> build_(); case 14 -> find(); case 15 -> team(); case 16 -> map(); case 17 -> extras(); case 18 -> base(); case 19 -> enchant(); case 21 -> stock(); case 22 -> goal(); case 23 -> clean(); case 24 -> report(); case 25 -> routine(); case 26 -> where(); case 27 -> colony(); case 28 -> pvp(); default -> hub(); }
+        switch (tab) { case 0 -> work(); case 1 -> loot(); case 2 -> hunt(); case 3 -> log(); case 4 -> blocks(); case 5 -> items(); case 6 -> kit(); case 7 -> rules(); case 8 -> travel(); case 9 -> safety(); case 10 -> mobs(); case 11 -> settings(); case 12 -> craft(); case 13 -> build_(); case 14 -> find(); case 15 -> team(); case 16 -> map(); case 17 -> extras(); case 18 -> base(); case 19 -> enchant(); case 21 -> stock(); case 22 -> goal(); case 23 -> clean(); case 24 -> report(); case 25 -> routine(); case 26 -> where(); case 27 -> colony(); case 28 -> pvp(); case 29 -> move(); default -> hub(); }
     }
 
     /** The chests at home, one by one. */
@@ -224,6 +224,7 @@ public class MenuScreen extends Screen {
             return;
         }
         if (p != null) add(new Flat(cx + cw - 96, y0 + 5, 96, 18, 1, () -> Routine.running ? "Routine: on" : "Daily routine", () -> Routine.running, d -> { show("routine"); rebuildWidgets(); }), "Jobs one after the other, all by itself.");
+        add(new Flat(cx + cw - 186, y0 + 5, 86, 18, 1, () -> Trip.protect ? "Protecting" : "Protect me", () -> Trip.protect, d -> { boolean was = Trip.protect; if (!was) minecraft.setScreen(null); Trip.protect(p); if (was) rebuildWidgets(); }), "For when you're away and nothing is running. Stays on this spot, fights what attacks, eats, and goes home or logs out when it gets dangerous. Ends when you move.");
         int y = y0 + 26;
         // 1. home
         cards.add(new int[]{cx, y, cw, 58});
@@ -258,7 +259,7 @@ public class MenuScreen extends Screen {
 
     /** What counts as the base, where nothing gets dug. */
     private void base() {
-        var p = minecraft.player; action("Where is it?", cx + cw - 148, y0 + 5, 74, false, "Finds any item in your chests and lights up the right one.", () -> { show("where"); rebuildWidgets(); }); action("Clean out", cx + cw - 70, y0 + 5, 70, false, "Throws junk out of your chests: you say what, and how much stays.", () -> { show("clean"); rebuildWidgets(); });
+        var p = minecraft.player; action("Move base", cx + cw - 222, y0 + 5, 70, false, "Takes what's in your old base to where you're standing now.", () -> { show("move"); rebuildWidgets(); }); action("Where is it?", cx + cw - 148, y0 + 5, 74, false, "Finds any item in your chests and lights up the right one.", () -> { show("where"); rebuildWidgets(); }); action("Clean out", cx + cw - 70, y0 + 5, 70, false, "Throws junk out of your chests: you say what, and how much stays.", () -> { show("clean"); rebuildWidgets(); });
         toggle(0, 0, "Protect my base", "Never digs, bridges or walls inside your base. It uses the doors, and walks out before it starts mining. Only your own clicks and a blueprint you start yourself can change anything in there.", Fighter.PROTECT);
         number(1, 0, "Around home", "How many blocks around home count as your base by themselves, in every direction. Off = only the areas below.", Fighter.BASE_SIZE, 8, 0, 256);
         toggle(0, 1, "Close doors", "Closes doors, gates and trapdoors behind itself when it was the one who opened them.", Fighter.DOORS);
@@ -267,7 +268,7 @@ public class MenuScreen extends Screen {
         live(() -> !said.isEmpty() ? said : Base.corner != null ? "Walk to the opposite corner, then press Second corner." : "Plot more of your base: press at one corner, then at the opposite one.", cx, y0 + 73, said.isEmpty() ? DIM : 0xFFFFD080);
         add(new Flat(cx, y0 + 85, 104, 18, 1, () -> Base.corner == null ? "First corner here" : "Second corner here", () -> true, d -> { said = Base.corner(p); rebuildWidgets(); }), "From 4 blocks below the lower corner to 8 above the higher one. A yellow box shows it while you walk.");
         action("Add around me", cx + 108, y0 + 85, 90, false, "Protects the 25 by 25 blocks around where you stand. Handy for tunnels and side rooms.", () -> { said = Base.around(p); rebuildWidgets(); });
-        action("Show it", cx + 202, y0 + 85, 60, false, "Draws purple lines around everything that's protected, for a minute.", () -> { Base.shown = System.currentTimeMillis(); minecraft.setScreen(null); });
+        add(new Flat(cx + 202, y0 + 85, 60, 18, 1, () -> Base.showing() ? "Hide lines" : "Show it", Base::showing, d -> { if (Base.showing()) { Base.hide(); said = ""; rebuildWidgets(); } else { Base.shown = System.currentTimeMillis(); minecraft.setScreen(null); } }), "Draws purple lines around everything that's protected, for a minute. Press it again to hide them, and to forget a first corner. The protection stays either way.");
         List<Base.Area> l = Base.plotted(); int rows = rows(108); pager(l.size(), rows); if (l.isEmpty()) label(Fighter.BASE_SIZE.get() > 0 && Home.set() ? "Protected now: " + Fighter.BASE_SIZE.get() + " blocks around home. Both games share this page." : "Nothing is protected yet.", cx, y0 + 112, TEXT);
         for (int i = 0; i < rows && page * rows + i < l.size(); i++) { Base.Area a = l.get(page * rows + i); int y = y0 + 108 + i * 20; cards.add(new int[]{cx, y, cw - 24, 18}); label(a.nice(), cx + 7, y + 5, TEXT); action("x", cx + cw - 20, y, 20, false, "Take this area off the list.", () -> { Base.remove(a); rebuildWidgets(); }); }
     }
@@ -277,6 +278,7 @@ public class MenuScreen extends Screen {
         number(0, 0, "Search range", "How far to look for chests, in blocks. Only land that has loaded around you can be searched.", Fighter.LOOT_RANGE, 16, 16, 160);
         toggle(1, 0, "Use my backpack", "Fills your Sophisticated Backpack before going home. At home it only takes out what it put in.", Fighter.BACKPACK);
         toggle(0, 1, "Ordinary chests too", "Off: only Lootr's loot chests, which are never a player's. On: every chest and barrel it finds, so keep it away from your friends' bases. It never touches anything within 64 blocks of home.", Fighter.LOOT_ANY);
+        action("Empty my backpack", cx + cw - 118, y0 + 5, 118, false, "Takes everything in your backpack to your home chests, your own things too. Food stays in when it has a feeding upgrade.", () -> { minecraft.setScreen(null); Shift.dump(); });
         action("What to throw away", col(1), y0 + 47, half(), false, "Rubbish stays in the chest it's in, or goes into the trash can.", () -> { show("items"); rebuildWidgets(); });
         cards.add(new int[]{cx, y0 + 74, cw, 40});
         if (p == null) { label("Join a world to look for chests.", cx + 7, y0 + 80, DIM); return; }
@@ -736,6 +738,7 @@ public class MenuScreen extends Screen {
         var p = minecraft.player;
         if (p == null) { label("Join a world to craft.", cx, y0 + 34, TEXT); return; }
         if (!Craft.ready()) { label("Reading this pack's recipes...", cx, y0 + 34, TEXT); if (System.currentTimeMillis() - planned > 1000) planned = System.currentTimeMillis(); return; }
+        add(new Flat(cx + cw - 138, y0 + 5, 138, 18, 1, () -> "When done: " + switch (Fighter.MADE.get()) { case BAG -> "in my bag"; case WEAR -> "wear it"; case CHEST -> "into a chest"; }, () -> false, d -> Fighter.put(Fighter.MADE, Fighter.Made.values()[Math.floorMod(Fighter.MADE.get().ordinal() + d, 3)])), "Where things go that you order here or in chat. Wear it: armor and backpacks go straight on when that place is empty, the rest stays in your bag.");
         if (making != null) { recipe(p); return; }
         String q = searchBox(cw - 142, "What should I make? pipe"); action("Goal", cx + cw - 138, y0 + 26, 44, !Goal.wants().isEmpty(), "Something big, like an ATM Star or full diamond gear. I work out everything it takes and do what I can by myself.", () -> { show("goal"); rebuildWidgets(); }); action("Keep in stock", cx + cw - 90, y0 + 26, 90, false, "A list of things that should always be at home. When one runs low I get more.", () -> { show("stock"); rebuildWidgets(); });
         live(() -> Craft.active() ? "Now: " + Shift.describe() + "  " + Craft.line(p) : !said.isEmpty() ? said : Craft.result.isEmpty() ? "I know " + Craft.recipes + " recipes. What's missing I go and get." : Craft.result, cx, y0 + 50, Craft.active() ? 0xFFFFD080 : DIM);
@@ -745,12 +748,22 @@ public class MenuScreen extends Screen {
                 action("x", cx + cw - 20, y, 20, false, "Cancel this order.", () -> { Craft.orders.remove(o); Craft.quit(); if (Craft.orders.isEmpty() && Shift.craft) Shift.stop("Order cancelled."); rebuildWidgets(); }); }
             from += k * 20 + 4;
         }
-        List<Item> hits = goods().stream().filter(i -> Craft.makes(i) && (q.isEmpty() ? Craft.recent.contains(i) : Names.has(i, q)))
-            .sorted(Comparator.comparingInt((Item i) -> { String n = Names.of(i).toLowerCase(Locale.ROOT); return n.equals(q) ? 0 : n.startsWith(q) ? 1 : 2; }).thenComparingInt(i -> Names.of(i).length())).toList();
+        // "@create redstone" is that mod only, the way JEI does it
+        String at = "", w = q; if (q.startsWith("@")) { String[] z = q.substring(1).split(" ", 2); at = z[0]; w = z.length > 1 ? z[1].trim() : ""; } String by = at, word = w; boolean all = !word.isEmpty() || !by.isEmpty() || !onlyMod.isEmpty() || ready;
+        List<Item> found = goods().stream().filter(i -> Craft.makes(i) && (!all ? Craft.recent.contains(i) : (word.isEmpty() || Names.has(i, word)) && (by.isEmpty() || mod(i).contains(by) || modName(mod(i)).toLowerCase(Locale.ROOT).replace(" ", "").contains(by))) && (!ready || Craft.now(p).contains(i))).toList();
+        Map<String, Integer> mods = new TreeMap<>(Comparator.comparing((String x) -> !x.equals("minecraft")).thenComparing(x -> modName(x).toLowerCase(Locale.ROOT)).thenComparing(x -> x)); for (Item i : found) mods.merge(mod(i), 1, Integer::sum); if (!onlyMod.isEmpty() && !mods.containsKey(onlyMod) && !choosing) mods.put(onlyMod, 0);
+        int third = cw / 2 - 2; add(new Flat(cx, y0 + from, third, 18, 2, () -> "Mod\t" + (onlyMod.isEmpty() ? "All " + mods.size() : modName(onlyMod)), () -> true, d -> { choosing = !choosing; page = 0; if (d < 0) { onlyMod = ""; choosing = false; } rebuildWidgets(); }), "Shows only the things of one mod. Right-click: all mods again. You can also type @create or @mekanism in front.");
+        add(new Flat(col(1), y0 + from, third, 18, 2, () -> "Can make now", () -> ready, d -> { ready = !ready; page = 0; rebuildWidgets(); }), "Only what your chests and your bag have everything for."); from += 22;
+        if (ready && !Craft.nowReady()) { label("Looking at what you have...", cx, y0 + from + 6, DIM); waitFor = true; return; }
+        if (choosing) { List<String> ms = new ArrayList<>(mods.keySet()); ms.add(0, ""); int rows = rows(from); pager(ms.size(), rows * 2); for (int i = 0; i < rows * 2 && page * rows * 2 + i < ms.size(); i++) { String m = ms.get(page * rows * 2 + i); add(new Flat(col(i % 2), y0 + from + i / 2 * 20, half(), 18, 2, () -> m.isEmpty() ? "All mods\t" + found.size() : modName(m) + "\t" + mods.get(m), () -> onlyMod.equals(m), d -> { onlyMod = m; choosing = false; page = 0; rebuildWidgets(); }), m.isEmpty() ? "Everything that fits." : m); } return; }
+        List<Item> hits = found.stream().filter(i -> onlyMod.isEmpty() || mod(i).equals(onlyMod))
+            .sorted(Comparator.comparingInt((Item i) -> { String n = Names.of(i).toLowerCase(Locale.ROOT); return word.isEmpty() ? 1 : n.equals(word) ? 0 : 1; }).thenComparing(i -> !mod(i).equals("minecraft")).thenComparing(i -> modName(mod(i)).toLowerCase(Locale.ROOT)).thenComparing(i -> !Names.of(i).toLowerCase(Locale.ROOT).startsWith(word)).thenComparingInt(i -> Names.of(i).length()).thenComparing(Names::of)).toList();
         if (hits.isEmpty()) { label(q.isEmpty() ? "Type what you want." : "Nothing here can be made with a crafting table or furnace.", cx, y0 + from + 6, DIM); return; }
         int rows = rows(from); pager(hits.size(), rows * 2);
-        for (int i = 0; i < rows * 2 && page * rows * 2 + i < hits.size(); i++) { Item it = hits.get(page * rows * 2 + i); int x = col(i % 2), y = y0 + from + i / 2 * 20; icons.add(new Icon(new ItemStack(it), x + 2, y + 1)); add(new Flat(x, y, half(), 18, 3, () -> Craft.name(it), () -> false, d -> { making = it; amount = 1; plan = null; rebuildWidgets(); }), Craft.name(it) + "\n" + modName(BuiltInRegistries.ITEM.getKey(it).getNamespace())); }
+        for (int i = 0; i < rows * 2 && page * rows * 2 + i < hits.size(); i++) { Item it = hits.get(page * rows * 2 + i); int x = col(i % 2), y = y0 + from + i / 2 * 20; icons.add(new Icon(new ItemStack(it), x + 2, y + 1)); boolean tell = onlyMod.isEmpty() && !mod(it).equals("minecraft"); if (tell) { String m = font.plainSubstrByWidth(modName(mod(it)), (int) (half() * 0.34)); tags.add(new Tag(m, x + half() - 4, y + 5)); } add(new Flat(x, y, tell ? half() - 6 - (int) (font.width(font.plainSubstrByWidth(modName(mod(it)), (int) (half() * 0.34))) * 0.75f) : half(), 18, 3, () -> Craft.name(it), () -> false, d -> { making = it; amount = 1; plan = null; rebuildWidgets(); }), Craft.name(it) + "\n" + modName(BuiltInRegistries.ITEM.getKey(it).getNamespace())); }
     }
+    private static String onlyMod = ""; private static boolean ready, choosing; private boolean waitFor; private record Tag(String text, int right, int y) {} private final List<Tag> tags = new ArrayList<>();
+    private static String mod(Item i) { return BuiltInRegistries.ITEM.getKey(i).getNamespace(); }
     private static boolean mine;
     /** One big wish and everything it takes */
     private void goal() {
@@ -867,13 +880,41 @@ public class MenuScreen extends Screen {
         y += (n + 1) / 2 * 20 + 6; StringJoiner j = new StringJoiner(", then "); int k = 0; for (Craft.Step s : pl.steps) { if (++k > 4) { j.add("..."); break; } j.add((s.way().smelt() ? "smelt " : "") + s.nice()); }
         if (!pl.steps.isEmpty()) { String t = "Steps: " + j; for (var line : font.split(Component.literal(t), cw)) { if (y > y0 + h - 44) break; StringBuilder sb = new StringBuilder(); line.accept((i, st, c) -> { sb.appendCodePoint(c); return true; }); label(sb.toString(), cx, y, DIM); y += 10; } }
         if (!said.isEmpty()) label(said, cx, y0 + h - 40, 0xFFFFD080);
-        add(new Flat(cx, y0 + h - 26, cw, 22, 1, () -> "Make " + amount, () -> true, d -> { Craft.recent.remove(it); Craft.recent.add(0, it); Craft.order(it, amount); making = null; said = ""; Shift.startCraft(); if (Shift.craft) onClose(); else rebuildWidgets(); }), "Takes what's in your chests at home, gets the rest, crafts and smelts it, and puts it into the chests. A job that's running is picked up again afterwards.").active = Home.set() && !Home.chests().isEmpty();
+        add(new Flat(cx, y0 + h - 26, cw, 22, 1, () -> "Make " + amount, () -> true, d -> { Craft.recent.remove(it); Craft.recent.add(0, it); Craft.order(it, amount); making = null; said = ""; Shift.startCraft(); if (Shift.craft) onClose(); else rebuildWidgets(); }), "Takes what's in your chests at home, gets the rest, crafts and smelts it. Where it goes then is set at the top. A job that's running is picked up again afterwards.").active = Home.set() && !Home.chests().isEmpty();
         if (!Home.set() || Home.chests().isEmpty()) label("Set your home and add a chest on the Work page first.", cx, y0 + h - 40, 0xFFFFD080);
     }
 
     // ---------------------------------------------------------------- builder
 
     private static java.nio.file.Path chosen; private static Build.Print print; private static Map<Item, Integer> takes = Map.of();
+    /** Everything to the new place, or only what's worth carrying */
+    private void move() {
+        var p = minecraft.player; if (p == null) { label("Join a world first.", cx, y0 + 34, TEXT); return; } Home.Spot h = Move.from(p); boolean run = Move.on(), rest = Move.unfinished();
+        live(() -> !said.isEmpty() ? said : Move.on() ? "Now: " + Shift.note + "   " + Move.line() : rest ? "The last move isn't finished: " + Move.line() : "Stand where the new base should be, then pick one.", cx, y0 + 30, 0xFFFFD080);
+        if (run) { action("Stop", cx, y0 + 44, half(), true, "What's in the bag stays there. You can go on later.", () -> { Shift.stop("Stopped."); rebuildWidgets(); }); return; }
+        if (rest) { action("Go on", cx, y0 + 44, half(), true, "Goes on with the rest.", () -> moves(Move.go(p))); careful("Leave the rest", col(1), y0 + 44, half(), "The old chests and what's in them stay where they are.", () -> { Move.forget(); said = ""; }); return; }
+        action("Take everything", cx, y0 + 44, half(), true, "Every item in your home chests, then the chests themselves, and the furnaces, anvils and crafting tables next to your old home.", () -> moves(Move.start(p, false)));
+        action("Take valuables", col(1), y0 + 44, half(), true, "Only what's worth carrying: ores, metals, gems, enchanted and named things, good tools and everything from mods. Cobblestone, wood, seeds and junk stay there.", () -> moves(Move.start(p, true)));
+        String[] t = {h == null ? "No old home is set." : "Old home: " + h.nice() + ", " + (Move.known(p) == 0 ? "whatever chests stand there" : Move.known(p) + " chests"), "New home: here, at " + p.blockPosition().toShortString(), "", "It goes back and forth until the old chests are empty,", "and puts the chests up again here.", "It only touches the chests on your Work page, never others.", "Walls, beds, machines and drawers stay. Those are yours to move.", Home.admin(p) ? "It teleports between the two." : "It walks between the two, so that can take a while."};
+        for (int i = 0; i < t.length; i++) label(t[i], cx, y0 + 72 + i * 12, i < 2 ? TEXT : DIM);
+    }
+    private void moves(String no) { if (no == null) { said = ""; onClose(); } else { said = no; rebuildWidgets(); } }
+
+    private static boolean gallery = true; private static int group, pick; private Houses.House framed;
+    /** One building at a time, with its picture */
+    private void houses() {
+        var p = minecraft.player; List<Houses.House> l = Houses.of(Houses.GROUPS[group]); String[] names = {"Houses", "Farms", "Other"};
+        for (int i = 0; i < 3; i++) { int k = i; add(new Flat(cx + i * 62, y0 + 26, 60, 18, 1, () -> names[k], () -> group == k, d -> { group = k; pick = 0; said = ""; rebuildWidgets(); }), Houses.of(Houses.GROUPS[i]).size() + " to choose from"); }
+        action("My files", cx + cw - 72, y0 + 26, 72, false, "Your own blueprints: .litematic, .schem or .nbt files.", () -> { gallery = false; page = 0; said = ""; rebuildWidgets(); }); if (l.isEmpty()) return;
+        pick = Math.floorMod(pick, l.size()); Houses.House h = l.get(pick); framed = h; int x = cx + Houses.PW + 10, y = y0 + 50, bw = cw - Houses.PW - 10;
+        label(h.name(), x, y, 0xFFFFFFFF); label(h.size().replace("x", " x "), x, y + 13, DIM); label(h.blocks() + " blocks", x, y + 25, DIM); label(h.blocks() < 300 ? "Quick" : h.blocks() < 1200 ? "Takes a while" : h.blocks() < 3000 ? "A big job" : "A huge job", x, y + 37, h.blocks() < 300 ? GOOD : h.blocks() < 1200 ? TEXT : 0xFFFFD080);
+        if (p != null) { add(new Flat(x, y + 54, bw, 22, 1, () -> "Build it", () -> true, d -> { String s = Houses.start(p, h); if (Shift.build || Houses.waiting()) { Fighter.say(s.isEmpty() ? "On it." : s); said = ""; onClose(); } else { said = s.isEmpty() ? "I found no flat spot around here." : s; rebuildWidgets(); } }), "Finds a flat spot near you, gets everything it takes, and builds it. Starting with nothing? Then it makes a chest and tools first.");
+            action("Materials", x, y + 80, bw, false, "What it takes, and where you can choose the exact spot yourself.", () -> { Build.Print b = Houses.print(h); chosen = Report.folder().resolve("houses").resolve(h.id() + ".nbt"); print = b; takes = b == null ? Map.of() : Build.needs(b); Build.shown = b; Build.showing = b != null; page = 0; said = ""; rebuildWidgets(); }); }
+        action("<", x, y + 112, 22, false, null, () -> { pick--; said = ""; rebuildWidgets(); }); action(">", x + bw - 22, y + 112, 22, false, null, () -> { pick++; said = ""; rebuildWidgets(); }); label((pick + 1) + " of " + l.size(), x + bw / 2 - 16, y + 117, DIM);
+        live(() -> !said.isEmpty() ? said : "Buildings by WuestMan and Kaojinn, from the mod Prefab.", cx, y0 + h() - 20, said.isEmpty() ? DIM : 0xFFFFD080);
+    }
+    private int h() { return h; }
+
     private void build_() {
         var p = minecraft.player;
         if ((Shift.build || Build.until > 0) && Build.print != null && p != null) {
@@ -894,6 +935,7 @@ public class MenuScreen extends Screen {
             if (p != null) { live(() -> !said.isEmpty() ? said : !Build.unknown.isEmpty() ? "Not in this pack, left out: " + String.join(", ", Build.unknown.stream().limit(3).toList()) : "Starts at your feet and goes south-east. The box shows where.", cx, y0 + h - 48, said.isEmpty() ? DIM : 0xFFFFD080); add(new Flat(cx + cw - 110, y0 + h - 34, 110, 22, 1, () -> "Build it here", () -> true, d -> { String no = Build.start(p, print); if (no != null) { said = no; rebuildWidgets(); } else onClose(); }), "Beta. Brings the blocks in loads. If something's in the way it asks you first, and looks for a better spot when you don't answer."); }
             return;
         }
+        if (gallery) { houses(); return; } action("Houses", cx + cw - 148, y0 + 5, 72, false, "Buildings to choose from, with pictures.", () -> { gallery = true; page = 0; rebuildWidgets(); });
         label("Beta. Put .litematic, .schem or .nbt files in the folder.", cx, y0 + 30, DIM);
         action("Open folder", cx + cw - 72, y0 + 5, 72, false, null, () -> { try { java.nio.file.Files.createDirectories(Build.folder()); } catch (java.io.IOException e) { return; } net.minecraft.Util.getPlatform().openFile(Build.folder().toFile()); });
         List<java.nio.file.Path> f = Build.files(); if (f.isEmpty()) { label("Nothing in there yet.", cx, y0 + 50, TEXT); return; }
@@ -1006,7 +1048,10 @@ public class MenuScreen extends Screen {
         Logo.menu(g, x0 + 8, y0 + 7, size, now);
         if (stage) { g.fill(cx, y0 + 26, cx + cw, y0 + h - 40, 0xFF08070D); g.enableScissor(cx, y0 + 26, cx + cw, y0 + h - 40); Logo.embers(g, cx, y0 + 26, cw, h - 66, now0(), 26, 1); Logo.show(g, cx + cw / 2f, y0 + 26 + (h - 66) * 0.46f, cw * 0.7f / Logo.W, now0()); g.disableScissor(); }
         for (int[] c : cards) g.fill(c[0], c[1], c[0] + c[2], c[1] + c[3], CARD);
+        if (framed != null) { g.fill(cx - 1, y0 + 49, cx + Houses.PW + 1, y0 + 51 + Houses.PH, CARD); g.blit(framed.picture(), cx, y0 + 50, 0, 0, Houses.PW, Houses.PH, Houses.PW, Houses.PH); }
         super.render(g, mx, my, dt);
+        for (Tag t : tags) { g.pose().pushPose(); g.pose().translate(t.right - font.width(t.text) * 0.75f, t.y + 1, 0); g.pose().scale(0.75f, 0.75f, 1); g.drawString(font, t.text, 0, 0, 0xFF6F6A85, false); g.pose().popPose(); }
+        if (waitFor && Craft.nowReady()) { waitFor = false; rebuildWidgets(); }
         for (Label l : labels) { // never into the button next to it: smaller letters first, then cut off
             String s = l.text.get(); if (s.isEmpty()) continue; int end = x0 + w - 4;
             for (var c : children()) if (c instanceof AbstractWidget b && b.visible && b.getX() > l.x && b.getX() - 3 < end && b.getY() < l.y + 8 && b.getY() + b.getHeight() > l.y) end = b.getX() - 3;

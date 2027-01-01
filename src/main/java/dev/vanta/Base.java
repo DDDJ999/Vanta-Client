@@ -45,13 +45,13 @@ final class Base {
     static List<Area> areas() {
         if (!Fighter.PROTECT.get()) return List.of(); refresh();
         Home.Spot h = Home.spot(); if (h == null || Fighter.BASE_SIZE.get() == 0) return plotted;
-        List<Area> l = new ArrayList<>(plotted); l.add(round(h)); return l;
+        List<Area> l = new ArrayList<>(plotted); l.add(round(h)); if (Move.guards() != null) l.add(round(Move.guards())); return l;
     }
     private static final Map<BlockPos, Integer> fine = new HashMap<>(); private static int tick;
     /** This one may be broken in the next few seconds, such as a ripe crop. */
     static void allow(BlockPos b) { fine.put(b.immutable(), tick + 100); }
     static boolean inside(Level l, BlockPos b) { return inside(l, b, 0); }
-    static boolean inside(Level l, BlockPos b, int more) { String d = l.dimension().location().toString(); refresh(); if (!Fighter.PROTECT.get()) return false; for (Area a : plotted) if (a.has(d, b.getX(), b.getY(), b.getZ(), more)) return true; Home.Spot h = Home.spot(); return h != null && Fighter.BASE_SIZE.get() > 0 && round(h).has(d, b.getX(), b.getY(), b.getZ(), more) && Inside.built(l, b, 8 + more); }
+    static boolean inside(Level l, BlockPos b, int more) { String d = l.dimension().location().toString(); refresh(); if (!Fighter.PROTECT.get()) return false; for (Area a : plotted) if (a.has(d, b.getX(), b.getY(), b.getZ(), more)) return true; Home.Spot h = Home.spot(); return h != null && Fighter.BASE_SIZE.get() > 0 && round(h).has(d, b.getX(), b.getY(), b.getZ(), more) && Inside.built(l, b, 8 + more) || Move.guards() != null && Fighter.BASE_SIZE.get() > 0 && round(Move.guards()).has(d, b.getX(), b.getY(), b.getZ(), more) && Inside.built(l, b, 8 + more); }
     /** The whole land around home, built on or not */
     static boolean area(Level l, BlockPos b) { String d = l.dimension().location().toString(); for (Area a : areas()) if (a.has(d, b.getX(), b.getY(), b.getZ(), 0)) return true; return false; }
     /** Close enough to reach into it */
@@ -167,6 +167,9 @@ final class Base {
     // ---------------------------------------------------------------- plotting
 
     static BlockPos corner; private static String cornerDim = ""; static long shown;
+    static boolean showing() { return corner != null || System.currentTimeMillis() - shown < 60_000; }
+    /** No more lines, and a first corner that was waiting for the second one is off again */
+    static void hide() { shown = 0; corner = null; }
     /** First press: one corner. Second press: the opposite one. */
     static String corner(LocalPlayer p) {
         String d = p.level().dimension().location().toString(); shown = System.currentTimeMillis();

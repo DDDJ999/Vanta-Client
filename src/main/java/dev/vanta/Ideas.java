@@ -55,8 +55,8 @@ final class Ideas {
         var p = Minecraft.getInstance().player; if (p == null) return;
         if (id.equals("later")) { Fighter.say("Alright."); return; }
         if (id.startsWith("never-")) { List<String> l = new ArrayList<>(Fighter.SUGGEST_NOT.get()); if (!l.contains(id.substring(6))) l.add(id.substring(6)); Fighter.put(Fighter.SUGGEST_NOT, l); Fighter.say("I won't suggest that again."); return; }
+        if (id.equals("report")) { Night.open(); return; } // only something to look at
         if (busy(p)) { Fighter.say("I'm already busy. Stop me first."); return; }
-        if (id.equals("report")) { Night.open(); return; }
         if (id.equals("resume")) { if (!Memo.resume()) Fighter.say("There's nothing to carry on with any more."); return; }
         for (Idea i : all(p)) if (i.id.equals(id)) { i.go.run(); return; }
         Fighter.say("That isn't needed any more.");
@@ -72,7 +72,7 @@ final class Ideas {
             if (chests) l.add(new Idea("food", "You're hungry and have no food. Should I get some?", () -> { Fighter.say("Getting something to eat."); Craft.need(Items.COOKED_BEEF, 8, "getting food"); Shift.startCraft(); }));
             else l.add(new Idea("food", "You're hungry and have no food. Should I hunt some cows?", () -> { if (!Fighter.HUNT.get().contains("minecraft:beef")) Hunt.toggle(Hunt.WANTS.stream().filter(w -> w.icon() == Items.BEEF).findFirst().orElseThrow()); Shift.startHunt(); }));
         }
-        boolean bare = !Home.set() && !Home.foreign(); if (bare) l.add(new Idea("starter", "Nothing is set up here yet. Should I chop some wood, make a chest, and make this your home?", () -> Fighter.say(Starter.start(p))));
+        boolean bare = !Home.set() && !Home.foreign(); if (bare) l.add(new Idea("house", "You have no base here yet. Should I gather everything and build you a house? You can also pick one of " + Houses.all().size() + " buildings in the menu under Build.", () -> Fighter.say(Houses.start(p, Houses.find("Basic house"))))); if (bare) l.add(new Idea("starter", "Nothing is set up here yet. Should I chop some wood, make a chest, and make this your home?", () -> Fighter.say(Starter.start(p))));
         if (!home) l.add(new Idea("home", Home.foreign() ? "Your home is saved for another server. Should I make this spot your home here?" : "I don't know where home is. Should I make this spot your home?", () -> Home.here(p)));
         else if (chests && Shift.missing(p, false) == null && !Fighter.CHECKPOINT.get().isEmpty()) { Home.Spot s = Home.Spot.read(Fighter.CHECKPOINT.get()); if (s != null) l.add(new Idea("carry-on", "Last time I worked at " + s.nice() + ". Should I carry on there?", () -> Shift.resumeLast())); }
         if (!bare && wood == 0 && !chests && !Base.near(p)) l.add(new Idea("wood", "You have no wood. Should I go chop some?", () -> { StringBuilder b = new StringBuilder("mine 24"); for (Block k : trees(p)) b.append(' ').append(BuiltInRegistries.BLOCK.getKey(k)); Fighter.say("Getting some wood."); BaritoneLink.command(b.toString()); }));

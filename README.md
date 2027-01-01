@@ -8,7 +8,7 @@ Vanta plays on while you're away: it mines with Baritone, fights, eats, crafts, 
 
 | | |
 |---|---|
-| Version | 4.0.2.8 |
+| Version | 4.0.2.9 |
 | Minecraft | 1.21.1 |
 | Loader | NeoForge 21.1.100 or newer |
 | Java | 21 |
@@ -19,7 +19,17 @@ It's client-only, so the server doesn't need it. JourneyMap, JEI, FTB Ultimine, 
 
 ## Status
 
-In development. 4.0.2.8 passed most of its tests in a small test game and hasn't been played in the full modpack yet.
+In development. 4.0.2.9 passed most of its tests in a small test game and hasn't been played in the full modpack yet.
+
+New in 4.0.2.9:
+
+- **Move base** takes everything, or only the valuables, from your old base to where you're standing. Chests, furnaces and tables come along.
+- **98 buildings** to pick from with pictures, and a small one to start with in a new world. They come from the mod [Prefab](https://www.curseforge.com/minecraft/mc-mods/prefab) by WuestMan and Kaojinn (MIT license, see `assets/vanta/houses/LICENSE.txt`).
+- **Protect me** stays on your spot while you're away: fights what attacks, eats, and goes home or logs out when it gets dangerous.
+- The Make page filters by mod (`@create gear` works too), shows what you can make right now, and lets you say where finished things go.
+- A question in chat only gets an answer, and "how do I make ..." shows the real recipe.
+- It scoops lava and water, counts food in a backpack with a feeding upgrade, and remembers what it put in your backpack after a crash or a lost connection.
+- Parts of a big recipe aren't called impossible any more when they're easy by themselves. Before it gives up on a recipe it asks the AI on your own PC.
 
 New in 4.0.2.8:
 

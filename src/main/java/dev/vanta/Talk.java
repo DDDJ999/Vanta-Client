@@ -26,7 +26,7 @@ final class Talk {
         Matcher m = Pattern.compile("(?i)^(?:ask|think about)[\\s,:]+(.+)$").matcher(said.trim()); if (Brain.on() && m.matches()) { Brain.ask(p, m.group(1), "There's no local AI to ask: " + Brain.status + "."); return; }
         String r = hear(p, said); if (Brain.on() && (r.startsWith("I didn't get that") || r.startsWith("I don't know anything called"))) Brain.ask(p, said, r); else Fighter.say(r);
     }
-    static final String HELP = "Try: get me 20 pistons, make 3 stacks of torches, mine 32 diamonds, farm ender pearls, keep 64 steak in stock, where are my diamonds, how many iron ingots, sort the chests, come home, what are you doing, stop.";
+    static final String HELP = "Try: get me 20 pistons, make 3 stacks of torches, mine 32 diamonds, farm ender pearls, keep 64 steak in stock, where are my diamonds, how many iron ingots, sort the chests, come home, build me a house, move base, what are you doing, stop.";
 
     // ---------------------------------------------------------------- numbers
 
@@ -100,9 +100,16 @@ final class Talk {
         if (is(s, "stop|stop it|stop that|stop everything|stop working|cancel|cancel (?:it|that)|quit|never ?mind|enough") != null) { boolean on = Starter.busy() || Memo.waiting() || Routine.running || Build.until > 0 || Shift.on || Shift.busy() || Trip.on() || BaritoneLink.working() || Fighter.guarding(); if (!on) return "I'm not doing anything."; Fighter.halt(); return "OK."; }
         if (is(s, "pause|wait|hold on|hold up|wait here|stay|stay here|freeze") != null) { if (!Shift.on) return "I'm not working right now."; if (Fighter.held) return "I'm already waiting. Say continue."; Fighter.hold(); return "Waiting. Say continue when I should go on."; }
         if (is(s, "continue|resume|go on|carry on|keep going|keep working|unpause|start again|go") != null) { if (Fighter.held) { Fighter.hold(); return "Going on."; } if (Shift.on) return "I'm on it already: " + Shift.describe() + "."; Shift.resumeLast(); return Shift.on ? "Going on where I stopped." : "I couldn't go on."; }
+        m = is(s, "(?:move|bring|get|carry) .*?from (-?\\d+) (-?\\d+) (-?\\d+)"); if (m != null) { String no = Move.from(p, new BlockPos(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)), Integer.parseInt(m.group(3))), s.contains("valuable")); return no == null ? "OK." : no; }
+        m = is(s, "(?:move|bring|carry)(?: the| my| our)?(?: whole| old)? (?:base|house|home|stuff|everything|all|valuables)(?: and (?:go|everything))?(?: here| over here| over)?|move (?:in )?here|move in"); if (m != null) { String no = Move.start(p, s.contains("valuable")); return no == null ? "OK." : no; }
+        if (is(s, "(?:finish|go on with|continue)(?: the)? (?:move|moving)") != null) { String no = Move.go(p); return no == null ? "Going on with the move." : no; }
+        m = is(s, "(?:build|make|put up)(?: me| us)?(?: an?| the| my| our)?(?: starter| first| new)? (.+)"); if (m != null) { Houses.House h = is(m.group(1), "house|base|home") != null ? Houses.find("Basic house") : m.group(1).length() > 3 && s.startsWith("build") ? Houses.find(m.group(1)) : null; if (h != null) return Houses.start(p, h); }
         if (is(s, "(?:start (?:from nothing|from scratch|fresh)|(?:set up|make|build)(?: me)?(?: a| my| our)?(?: new| first| starter)? (?:home|base|camp)|new world|get (?:me |us )?started)") != null) return Starter.start(p);
+        if (is(s, "(?:empty|dump|unload|clear|clean)(?: out)? (?:the |my |your )?(?:backpack|back pack|pack)(?: .*)?") != null) { Shift.dump(); return "OK."; }
         if (is(s, "(?:come|go|get|head|run)(?: back)? home|home|come back|go back|go unload|unload|empty your bag") != null) { Shift.comeHome(); return "OK."; }
+        if (is(s, "(?:protect|guard|defend|watch(?: over)?|keep) (?:me|us)(?: safe)?(?: while.*)?|(?:i'm |im |i am )?(?:going )?(?:afk|brb|away)") != null) { if (!Trip.protect) Trip.protect(p); return "OK."; }
         // questions
+        m = is(s, "(?:(?:how (?:do|can|would|should|could|to|does)|how's|hows)(?: (?:i|you|we|one|it))?(?: get)?(?: to)? (?:make|craft|build|get|smelt|cook)|(?:what(?:'s| is|s)? )?(?:the )?(?:recipe|ingredients|materials) (?:for|of|to make)|what (?:do|does) (?:i|you|we|it) (?:need|take) (?:for|to (?:make|craft|build|get))|what(?:'s| is|s) (?:needed|in|needed for|needed to make))(?: an?| the| some| my)? (.+)"); if (m != null) return recipe(p, m.group(1));
         if (is(s, "status|what are you (?:doing|up to)|what's up|whats up|what you doing|what are you working on|how is it going|how's it going|hows it going|progress") != null) return !Shift.on && !Shift.busy() ? "Nothing right now. " + HELP : "I'm " + Shift.describe() + "." + (Craft.line(p).isEmpty() || !Shift.craft ? "" : " So far: " + Craft.line(p) + ".") + (Eta.line().isEmpty() ? "" : " " + Eta.line() + ".");
         if (is(s, "how long.*|when (?:are|will) you.*|eta") != null) return Eta.line().isEmpty() ? Shift.on ? "I can't tell yet." : "I'm not working right now." : Eta.line() + ".";
         m = is(s, "(?:how many|how much) (.+?)(?: (?:do|have|are|is|did|left|in|i|we|there).*)?|count (.+)|do (?:i|we) have (?:any |enough )?(.+)|where(?:'s| is| are|s)? (?:my |the |all my |all the |our )?(.+?)(?: at)?|find my (.+)"); if (m != null) for (int g = 1; g <= 5; g++) if (m.group(g) != null) return where(p, m.group(g));
@@ -138,6 +145,15 @@ final class Talk {
         Amount a = amount(s); if (a.n > 0) { Found f = find(a.rest); if (f.item != null && f.sure) return order(p, s, false); } // just "20 pistons"
         return "I didn't get that. " + HELP;
     }
+    /** Only an answer, nothing starts. */
+    private static String recipe(LocalPlayer p, String what) {
+        Found f = find(amount(what).rest); if (f.item == null) return unknown(what, f); String name = Craft.name(f.item); if (!Craft.ready()) return "I'm still reading this pack's recipes. Ask again in a moment."; if (!Craft.makes(f.item)) return Craft.canGet(f.item) ? name + " isn't crafted, it's mined or picked up." : Stock.prey(f.item) != null ? name + " drops from mobs." : "I know no crafting recipe for " + name + ". A machine may make it: look it up in JEI." + more(f);
+        Craft.Plan pl = Craft.preview(p, f.item, 1); Craft.Step st = null; for (Craft.Step x : pl.steps) if (x.way().out() == f.item) st = x; StringBuilder b = new StringBuilder(name).append(": ");
+        if (st != null) { Map<Item, Integer> n = new LinkedHashMap<>(); for (Item i : st.with()) if (i != null) n.merge(i, 1, Integer::sum); StringJoiner j = new StringJoiner(", "); n.forEach((i, k) -> j.add(k + " " + Craft.name(i))); b.append(j).append(st.way().smelt() ? " in a furnace" : "").append(st.way().n() > 1 ? ", makes " + st.way().n() : "").append("."); }
+        return b + (pl.lack.isEmpty() ? " You have what it takes. Say \"make " + name.toLowerCase(Locale.ROOT) + "\" and I'll do it." : " Still missing: " + Craft.lacking(pl) + ".") + (f.sure || f.close.isEmpty() ? "" : " (Closest name I found.)");
+    }
+    /** Something the player wants to know, not something to do. "Can you make me ..." is a request. */
+    static boolean question(String said) { String s = said.toLowerCase(Locale.ROOT).trim(); return !s.matches("(?:please |hey |ok )?(?:can|could|will|would) (?:you|u) .*") && (s.endsWith("?") || s.matches("(?:hey |ok |so |and )?(?:how|hows|why|what|whats|when|where|wheres|which|who|is|are|was|does|did|do i|do we|should|can i|can we|could i)\\b.*")); }
     private static String mine(String s) { Matcher m = is(s, "(?:go )?(?:get|make|craft|build|bring|fetch|grab|collect|gather|cook|smelt|give|i need|i want|we need|need|i'd like|obtain|find)(?: me| us)?(?: some| another)? (.+)"); return m == null ? null : m.group(1); }
     private static String id(Item i) { return BuiltInRegistries.ITEM.getKey(i).toString(); }
     /** The job itself says why when it can't start. */

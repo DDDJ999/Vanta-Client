@@ -28,6 +28,9 @@ import net.neoforged.fml.config.ModConfig;
 
 final class Fighter {
     enum Mode { AUTO, ON, OFF }
+    /** Where something goes that the player ordered: stays in the bag, gets put on, or into a chest */
+    enum Made { BAG, WEAR, CHEST }
+    static final ModConfigSpec.EnumValue<Made> MADE;
 
     static final ModConfigSpec SPEC;
     static final ModConfigSpec.EnumValue<Mode> MODE;
@@ -36,7 +39,7 @@ final class Fighter {
     static final ModConfigSpec.ConfigValue<String> AI_URL, AI_MODEL;
     static final ModConfigSpec.BooleanValue AI, AI_SOLVE, COLONY, ROUTINE_LOOP, CARRY_ON, CLEAN_AUTO, STOCK, COOKED, SWIM, INFUSE, STONES, EAT, TOTEM, ESCAPE, JUNK, NEARBY, BRIGHT, PARKOUR, DANGER, UNSTICK, BLOCKS, LOGOUT, ARRIVE_LOGOUT, HUD, RECONNECT, TRASH, LOOT_ANY, BACKPACK, UNLOAD, GEAR, SMITH, KIT, ROAD, POTS, AURA, WALL, RANGED, STAY, EVEN, GRAB, TEAM, SHARE_LOOT, FETCH, SELF, SLEEP, RTP, FINDER, FIND_MARK, MAP_HOME, MAP_WORK, MAP_DANGER, MAP_SPAWNER, MAP_LATER, MAP_DIED, ULTIMINE, CLOUD, WEAR, FLY, MELT, PROTECT, DOORS;
     static final ModConfigSpec.EnumValue<Hunger.Keep> KEEP_INV;
-    static final ModConfigSpec.ConfigValue<List<? extends String>> ALWAYS, NEVER, MINE, CHESTS, KEEP, TOSS, BRING, HUNT, PREY, KIT_LIST, STOCK_LIST, CLEAN_LIST, ROUTINE;
+    static final ModConfigSpec.ConfigValue<List<? extends String>> ALWAYS, NEVER, MINE, CHESTS, KEEP, TOSS, BRING, HUNT, PREY, KIT_LIST, STOCK_LIST, CLEAN_LIST, ROUTINE, MOVING, BEFORE;
     static final ModConfigSpec.ConfigValue<String> HOME_POS, HOME_CMD, BACK_CMD, CHECKPOINT, TRASH_CMD, WEBHOOK, BIN, KIT_BOX, HOME_ON, POT_SOIL, POT_PLANT;
     static final ModConfigSpec.IntValue CROP_RANGE, HERD_KEEP;
     static final ModConfigSpec.BooleanValue CROP_STAY, HERD_BREED, HERD_TAKE, HERD_SHEAR, HERD_STAY, SUGGEST;
@@ -101,6 +104,7 @@ final class Fighter {
         KIT_LIST = b.comment("What's in the road kit, as item=amount. #minecraft:logs is any kind of log").defineListAllowEmpty(List.of("roadKitItems"), () -> List.of("minecraft:diamond=16", "minecraft:iron_ingot=16", "minecraft:stick=16", "#minecraft:logs=8", "minecraft:crafting_table=1"), o -> o instanceof String);
         KIT_BOX = b.comment("Your own chest with things for the road kit").define("roadKitChest", "");
         ROAD = b.comment("Make new tools, weapons and armor on the road when they break, and pick up wood found underground").define("makeGearOnTheRoad", true);
+        MADE = b.comment("Where things go that you ordered, once they are made. BAG = they stay with you, WEAR = put on what can be worn, CHEST = into the chests at home").defineEnum("orderedThings", Made.BAG);
         GEAR = b.comment("Take armor, tools, weapons, food and totems out of your home chests when it needs them or they are better").define("gearFromHome", true);
         BRING = b.comment("Items to always bring a stack of from home").defineListAllowEmpty(List.of("bringItems"), List::of, o -> o instanceof String);
         KEEP = b.comment("Items to always keep").defineListAllowEmpty(List.of("keepItems"), List::of, o -> o instanceof String);
@@ -129,6 +133,8 @@ final class Fighter {
         ROUTINE_LOOP = b.comment("Start the routine over when it's through").define("routineAgain", true);
         CARRY_ON = b.comment("After a crash or a closed game, go on with the last job without asking").define("carryOn", false);
         CLEAN_AUTO = b.comment("Clear what's on the clean-out list out of the chests between two trips, and don't bring more of it home").define("cleanChests", false);
+        BEFORE = b.comment("The home before this one, and its chests").defineListAllowEmpty(List.of("homeBefore"), List::of, o -> o instanceof String);
+        MOVING = b.comment("A move to a new base that isn't finished yet").defineListAllowEmpty(List.of("moving"), List::of, o -> o instanceof String);
         CLEAN_LIST = b.comment("What may be thrown out of the chests, as item=how many to keep").defineListAllowEmpty(List.of("cleanItems"), List::of, o -> o instanceof String);
         STOCK = b.comment("Keep the things on the stock list at home, and get more when they run low").define("keepStock", true);
         STOCK_LIST = b.comment("What to keep in stock, as item=amount").defineListAllowEmpty(List.of("stockItems"), List::of, o -> o instanceof String);
@@ -313,7 +319,7 @@ final class Fighter {
         }
     }
 
-    static void halt() { boolean later = Memo.calm() | Routine.running | Build.until > 0; Routine.end("stopped"); if (Build.until > 0) { Build.until = 0; Memo.done(); } Build.cancelAsk(); if (later && !Shift.on) say("Alright, I won't carry on."); if (Shift.on || Shift.busy()) Shift.stop("Stopped."); else if (guarding()) { unguard(); say("Stopped guarding too."); } else { boolean was = Trip.on() || BaritoneLink.working(); Trip.cancel(true); if (was) guardOn(); } }
+    static void halt() { Houses.stop(); boolean later = Memo.calm() | Routine.running | Build.until > 0; Routine.end("stopped"); if (Build.until > 0) { Build.until = 0; Memo.done(); } Build.cancelAsk(); if (later && !Shift.on) say("Alright, I won't carry on."); if (Shift.on || Shift.busy()) Shift.stop("Stopped."); else if (guarding()) { unguard(); say("Stopped guarding too."); } else { boolean was = Trip.on() || BaritoneLink.working(); Trip.cancel(true); if (was) guardOn(); } }
     private static int craft(com.mojang.brigadier.context.CommandContext<net.minecraft.commands.CommandSourceStack> c, int n) {
         var id = c.getArgument("item", net.minecraft.resources.ResourceLocation.class); Item i = net.minecraft.core.registries.BuiltInRegistries.ITEM.get(id);
         if (i == Items.AIR || !Craft.makes(i)) { say("I know no recipe for " + id + "."); return 0; }
@@ -366,7 +372,7 @@ final class Fighter {
         if (Minecraft.getInstance().screen != null) return;
         boolean walk = false, use = false; for (KeyMapping k : new KeyMapping[]{o.keyUp, o.keyDown, o.keyLeft, o.keyRight, o.keyJump, o.keyShift}) walk |= button >= 0 ? k.matchesMouse(button) : k.matches(code, scan);
         List<KeyMapping> l = new ArrayList<>(List.of(o.keyAttack, o.keyUse, o.keyPickItem, o.keyDrop, o.keySwapOffhand)); l.addAll(List.of(o.keyHotbarSlots)); for (KeyMapping k : l) use |= button >= 0 ? k.matchesMouse(button) : k.matches(code, scan);
-        if (walk) guardUntil = 0; if (walk || use) { down.add(id); byHand = System.currentTimeMillis(); }
+        if (walk) { guardUntil = 0; Trip.hands(); } if (walk || use) { down.add(id); byHand = System.currentTimeMillis(); }
     }
     /** Playing by hand right now, or up to three seconds ago */
     private static boolean playing() { return !down.isEmpty() || System.currentTimeMillis() - byHand < 3000 || Minecraft.getInstance().screen != null; }
@@ -389,7 +395,7 @@ final class Fighter {
         LocalPlayer p = mc.player;
         if (p == null || mc.level == null || mc.gameMode == null) return;
         while (PANIC.consumeClick()) panic();
-        Lag.tick(p); Dig.tick(p); Places.tick(p); Craft.read(p); Team.tick(p); Find.tick(p); MapLink.tick(); Eta.tick(p); Build.tick(p); Care.tick(p); Ideas.tick(p); Hunger.tick(p); Shelf.tick(p); Base.tick(p); Base.doors(p);
+        Lag.tick(p); Dig.tick(p); Places.tick(p); Craft.read(p); Team.tick(p); Find.tick(p); MapLink.tick(); Eta.tick(p); Build.tick(p); Houses.tick(p); Care.tick(p); Ideas.tick(p); Hunger.tick(p); Shelf.tick(p); Base.tick(p); Base.doors(p);
         while (KEY.consumeClick()) set(Mode.values()[(MODE.get().ordinal() + 1) % 3]);
         while (RETREAT.consumeClick()) Shift.comeHome();
         while (LOOT.consumeClick()) { if (Shift.on && Shift.loot) Shift.stop("Stopped looting."); else Shift.startLoot(); }
@@ -481,8 +487,8 @@ final class Fighter {
         }
         if (!held && !blocked && Shift.on && Shift.state == Shift.State.WORK && !Shift.build && Loops.may("tidying up") && Guard.tidy(p)) { doing = "tidying up"; setPause(true); return; }
         if (!held && !blocked && Shift.on && Shift.state == Shift.State.WORK && !fighting && Gear.free(p) < 14 && Gear.merge(p)) { doing = "tidying the bag"; return; }
-        if (!held && Shift.on && Loops.may("putting worn tools together") && Mend.tick(p)) { doing = "putting worn tools together"; setPause(true); return; }
-        if (!blocked && Shift.on && Loops.may("putting something on") && Extras.wear(p)) { doing = "putting something on"; setPause(true); return; }
+        if (!held && Shift.on && Shift.yard != 3 && Loops.may("putting worn tools together") && Mend.tick(p)) { doing = "putting worn tools together"; setPause(true); return; }
+        if (!blocked && Shift.on && Shift.yard != 3 && Loops.may("putting something on") && Extras.wear(p)) { doing = "putting something on"; setPause(true); return; }
         if (Trip.wantsRest(p)) { doing = "resting"; setPause(true); return; }
         if (!blocked && Swim.tick(p)) { doing = "swimming"; setPause(true); return; }
         if (!blocked && !held && UNSTICK.get() && Loops.may("swimming to the bank") && Shore.tick(p)) { doing = "swimming to the bank"; setPause(true); return; }
@@ -491,8 +497,8 @@ final class Fighter {
         if (Stones.busy() && Stones.tick(p)) { doing = Stones.describe(); return; }
         if (Rut.tick(p)) return;
         if (Shift.tick(p)) { doing = Shift.describe(); if (BaritoneLink.working()) Unstick.tick(p); return; }
-        doing = Shift.on ? Shift.describe() : Trip.on() ? "walking" : Trip.guard ? "standing guard" : "watching";
-        if (Trip.on()) Trip.tick(p);
+        doing = Shift.on ? Shift.describe() : Trip.on() ? "walking" : Trip.protect ? "protecting you" : Trip.guard ? "standing guard" : "watching";
+        if (Trip.on() || Trip.protect) Trip.tick(p);
         Unstick.tick(p);
     }
 
@@ -697,7 +703,7 @@ final class Fighter {
         for (var x : best) icons += 20 + mc.font.width(short_(x.getValue()));
         if (Shift.on && Shift.hunt) more = (min >= 60 ? min / 60 + "h " : "") + min % 60 + "m   " + (kills - Hunt.startKills) + " kills   " + Hunt.collected(mc.player) + (HUNT_GOAL.get() > 0 ? " of " + HUNT_GOAL.get() : " collected");
         else if (Shift.on && Shift.loot) more = (min >= 60 ? min / 60 + "h " : "") + min % 60 + "m   " + Loot.chests + " chests   " + Loot.taken + " items";
-        if (Shift.yard > 0) more = (min >= 60 ? min / 60 + "h " : "") + min % 60 + "m   " + (Shift.yard == 1 ? Crops.line() : Herd.line());
+        if (Shift.yard > 0) more = (min >= 60 ? min / 60 + "h " : "") + min % 60 + "m   " + (Shift.yard == 3 ? Move.line() : Shift.yard == 1 ? Crops.line() : Herd.line());
         if (Craft.active()) more = Craft.line(mc.player);
         float w = Math.max(eta.isEmpty() ? 0 : mc.font.width(eta) + 12, Math.max(6 + logo + 6 + mc.font.width(shown) + 6, Math.max(more.isEmpty() ? 0 : mc.font.width(more) + 12, icons + 10))), h = row + 6 + (eta.isEmpty() ? 0 : 11) + (more.isEmpty() ? 0 : 11) + (best.isEmpty() ? 0 : 18);
         float since = (now - shownAt) / 1e9f, dt = Mth.clamp((now - drewAt) / 1e9f, 0, 0.1f); drewAt = now;

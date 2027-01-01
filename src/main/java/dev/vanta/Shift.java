@@ -106,6 +106,10 @@ final class Shift {
     /** Unloading for a Baritone job the player started. */
     private static boolean hauling;
     static boolean fetching() { return fetching; }
+    /** Only making something the player asked for, so the bag is the player's and gets left alone */
+    static boolean order() { return on && craftOnly; }
+    /** What was made stays with the player */
+    static boolean keeps() { return order() && Fighter.MADE.get() != Fighter.Made.CHEST; }
     static boolean bad(ItemStack s) { return Gear.bad(s, own, wanted); }
     static List<Integer> rubbish(LocalPlayer p) { return Gear.junk(p, own, wanted); }
     /** What still has to be set before it can start: the tab to do that on and what to say, or null. */
@@ -126,6 +130,7 @@ final class Shift {
     static int yard;
     static void startCrops() { yard(1); }
     static void startHerd() { yard(2); }
+    static void startMove() { hunt = false; loot = true; yard = 3; start(false, true); if (!on) yard = 0; }
     private static void yard(int what) {
         var p = Minecraft.getInstance().player; if (p == null) return;
         String no = !BaritoneLink.installed() ? "I need Baritone for this." : what == 2 && Fighter.HERD.get().isEmpty() ? "Pick an animal first." : null; if (no != null) { Fighter.say(no); MenuScreen.say(no); return; }
@@ -134,6 +139,7 @@ final class Shift {
     }
     /** One tick in the field or the pen. */
     private static boolean yard(LocalPlayer p) {
+        if (yard == 3) { String e = Move.tick(p); if (e != null) { Move.quit(p); stop(e); } return true; }
         String end = yard == 1 ? Crops.tick(p) : Herd.tick(p); if (end == null) return true;
         boolean store = Home.set() && !Home.chests().isEmpty(), unload = end.equals("unload"); danger = false;
         if (unload) { if (store) leave(p, "putting things away"); return true; }
@@ -141,7 +147,7 @@ final class Shift {
         return true;
     }
     /** What it's doing, for the memory: empty when it's nothing to carry on with */
-    static String kind() { return !on ? "" : build ? "build" : craft && craftOnly ? "craft" : pots > 0 ? "pots" + pots : yard == 1 ? "crops" : yard == 2 ? "herd" : (craft ? dayHunt : hunt) ? "hunt" : (craft ? dayLoot : loot) ? "loot" : "mine"; }
+    static String kind() { return !on ? "" : build ? "build" : craft && craftOnly ? "craft" : pots > 0 ? "pots" + pots : yard == 1 ? "crops" : yard == 3 ? "move" : yard == 2 ? "herd" : (craft ? dayHunt : hunt) ? "hunt" : (craft ? dayLoot : loot) ? "loot" : "mine"; }
     static String spot(boolean first) { Home.Spot s = first ? craft && dayOrigin != null ? dayOrigin : origin : craft && dayWork != null ? dayWork : work; return s == null ? "" : s.write(); }
     /** Mining again where it was, after a restart */
     static void carry(String at, String first) { hunt = false; fresh(); start(false); move(at, first); }
@@ -190,7 +196,7 @@ final class Shift {
         if (!again) { dodges = 0; trips = escapes = Storage.stored = 0; startedAt = System.currentTimeMillis(); RunLog.haul.clear(); Trouble.fresh(p); Smith.reset(); Road.reset(); Care.reset(); Solve.reset(); Extras.reset(); Eta.reset(); homeless = trapped = lastStored = 0; deaths.clear(); dangers.clear(); }
         if (!again) { Pack.reset(); Cook.begin(); Stock.begin(); Goal.begin(); Clean.fresh(); kept = stocked = ""; } Pack.none = false; Loot.reset(again);
         trash = fightFor = stuckDark = inGoo = 0; Guard.reset(); Loops.reset(); noTrash = false; trashMiss = 0; Dig.reset();
-        RunLog.add("---- shift " + (again ? "resumed" : "started") + ": " + (hunt ? "farming " + Hunt.mobs() : craft ? "crafting" : pots == 3 ? "sorting the base" : pots == 4 ? "enchanting" : pots == 7 ? "cleaning out the chests" : pots == 8 ? "working for the colony" : pots == 5 ? "keeping things in stock" : pots == 6 ? "working on the goal" : pots > 0 ? "botany pots" : yard > 0 ? "the farm" : loot ? "looting" : list.size() + " kinds of blocks") + ", home " + Fighter.HOME_POS.get());
+        RunLog.add("---- shift " + (again ? "resumed" : "started") + ": " + (hunt ? "farming " + Hunt.mobs() : craft ? "crafting" : pots == 3 ? "sorting the base" : pots == 4 ? "enchanting" : pots == 7 ? "cleaning out the chests" : pots == 8 ? "working for the colony" : pots == 5 ? "keeping things in stock" : pots == 6 ? "working on the goal" : pots > 0 ? "botany pots" : yard == 3 ? "moving house" : yard > 0 ? "the farm" : loot ? "looting" : list.size() + " kinds of blocks") + ", home " + Fighter.HOME_POS.get());
         skip.clear(); died = null; danger = false; note = "";
         work = origin = Home.Spot.of(p);
         tune(); if (!again) Mix.reset(p);
@@ -222,7 +228,7 @@ final class Shift {
     /** What was in the bag at the start, and how many: that much of it is never put away. When looting only the hotbar counts, plus bags, charms and named things. */
     static final Map<Item, Integer> mine = new HashMap<>();
     private static void mark(LocalPlayer p) {
-        mine.clear(); for (int i = 0; i < 36; i++) { ItemStack s = p.getInventory().getItem(i); if (!s.isEmpty() && (i < 9 || !loot || Gear.precious(s))) mine.merge(s.getItem(), s.getCount(), Integer::sum); }
+        mine.clear(); for (int i = 0; i < 36; i++) { ItemStack s = p.getInventory().getItem(i); if (!s.isEmpty() && (i < 9 || !loot || craft && craftOnly || Gear.precious(s))) mine.merge(s.getItem(), s.getCount(), Integer::sum); }
         own.clear(); for (int i = 0; i < 9; i++) { ItemStack s = p.getInventory().getItem(i); if (!s.isEmpty() && !Gear.common(s.getItem()) && !Eater.safe(p, s) && !(s.getItem() instanceof BlockItem)) own.add(s.getItem()); } }
     /** The player typed a mine command and the bag is full: empty it at home and carry on. */
     static void unloadFor(LocalPlayer p) {
@@ -257,6 +263,8 @@ final class Shift {
     /** What it was in the middle of when the connection went: 1 building, 2 pots, 3 an order */
     private static int pick;
     /** Comes home, unloads and goes back, without any danger. */
+    /** Home with everything that's in the backpack */
+    static void dump() { var p = Minecraft.getInstance().player; if (p == null) return; if (!Home.set() || Home.chests().isEmpty()) { Fighter.say("Set home and add a chest first, so I know where to put it."); return; } if (on && state != State.WORK) { Pack.all = true; return; } Pack.none = false; if (on) { Pack.all = true; comeHome(); } else { boolean l = loot; loot = false; mark(p); loot = l; wanted = Set.of(); escape(p, "you asked", false); hauling = true; noTrash = false; trash = 0; Pack.all = true; Storage.begin(); } }
     static void comeHome() {
         var p = Minecraft.getInstance().player;
         if (p == null) return;
@@ -278,10 +286,10 @@ final class Shift {
         BaritoneLink.command("cancel");
         if (was) { RunLog.add("---- shift ended: " + because + " " + sum + " " + haul()); Fighter.say(because + (because.isEmpty() || sum.isEmpty() ? "" : " ") + sum); }
     }
-    static String summary() { return craft || build || pots > 0 ? "" : (yard > 0 ? (yard == 1 ? Crops.line() : Herd.line()).replace("   ", ", ") + ", " : hunt ? Fighter.kills - Hunt.startKills + " kills, " : loot ? Loot.chests + " chests emptied, " : "") + trips + " trips home, " + Storage.stored + " items stored, " + escapes + " escapes."; }
+    static String summary() { return craft || build || pots > 0 ? "" : (yard == 3 ? "" : yard > 0 ? (yard == 1 ? Crops.line() : Herd.line()).replace("   ", ", ") + ", " : hunt ? Fighter.kills - Hunt.startKills + " kills, " : loot ? Loot.chests + " chests emptied, " : "") + trips + " trips home, " + Storage.stored + " items stored, " + escapes + " escapes."; }
     /** "340 Diamond, 212 Raw Iron" */
     static String haul() { StringJoiner j = new StringJoiner(", "); RunLog.best(5).forEach(e -> j.add(e.getValue() + " " + e.getKey().getDescription().getString())); return j.toString(); }
-    static void reset() { landing = taking = false; Inside.quit(); if (yard > 0) { yard = 0; Feet.release(); } leaving = false; outside = 0; brave = false; Stacks.quit(); if (pots == 3) { if (Minecraft.getInstance().player != null) Storage.dropUse(Minecraft.getInstance().player); Sorter.quit(); } if (pots == 7) Clean.quit(Minecraft.getInstance().player); Infuse.quit(Minecraft.getInstance().player); Mend.quit(); Melt.begin(); Terrain.giveBack(); Gear.told = -1; craft = craftOnly = false; quest = null; Build.stop(); build = false; rtpWait = 0; outNow = false; Hunt.only = null; Mix.drop(); Learn.save(); Care.stopped(); if (pots == 2) Pots.endBuild(); else Pots.release(); pots = 0; trash = 0; Pack.abort(); hauling = fetching = false; Fighter.held = false; on = false; state = State.WORK; danger = false; otherJob = ""; otherTrip = null; why = ""; errand = null; finish = ""; note = ""; }
+    static void reset() { landing = taking = false; Inside.quit(); if (yard == 3) Move.quit(Minecraft.getInstance().player); if (yard > 0) { yard = 0; Feet.release(); } leaving = false; outside = 0; brave = false; Stacks.quit(); if (pots == 3) { if (Minecraft.getInstance().player != null) Storage.dropUse(Minecraft.getInstance().player); Sorter.quit(); } if (pots == 7) Clean.quit(Minecraft.getInstance().player); Infuse.quit(Minecraft.getInstance().player); Mend.quit(); Melt.begin(); Terrain.giveBack(); Gear.told = -1; craft = craftOnly = false; quest = null; Build.stop(); build = false; rtpWait = 0; outNow = false; Hunt.only = null; Mix.drop(); Learn.save(); Care.stopped(); if (pots == 2) Pots.endBuild(); else Pots.release(); pots = 0; trash = 0; Pack.abort(); hauling = fetching = false; Fighter.held = false; on = false; state = State.WORK; danger = false; otherJob = ""; otherTrip = null; why = ""; errand = null; finish = ""; note = ""; }
     /** Ends the shift but stays where it is, for problems the player has to solve. */
     /** Home, unload, and that's it */
     static void wrapUp(String because) { var p = Minecraft.getInstance().player; if (!on || p == null) return; if (state == State.WORK && Home.set() && !Home.chests().isEmpty()) { finish = because; danger = false; leave(p, "time for the next thing"); } else if (state == State.HOME && pots > 0) stop("Stopped."); else finish = because; }
@@ -568,6 +576,7 @@ final class Shift {
     private static int checked, crowded, closedAt = -99; private static long armorAt;
     private static boolean working(LocalPlayer p) {
         if (!on) return false;
+        if (yard == 3 && !craft) return yard(p); // nothing of this gets thrown away, put on or sorted out on the way
         boolean due = Math.abs(tick - checked) >= 20; if (due) { checked = tick; Gear.saving(p); } // not "every 20th tick": a fight could swallow just that one, every time
         if (due && (Gear.wear(p) || Gear.arm(p))) return false;
         if (build && !craft) {
@@ -728,6 +737,7 @@ final class Shift {
     private static void atHome(LocalPlayer p) {
         time++;
         if (time < 20) return; // let the chunks and the bag arrive
+        if (yard == 3 && !craft) { note = "healing"; if (time < 2400 && p.getHealth() < p.getMaxHealth() * 0.9f && (Gear.food(p) > 0 || p.getFoodData().getFoodLevel() >= 18) || crowded < 1200 && crowd(p)) { crowded++; return; } note = ""; go(State.WORK); return; }
         if (time == 20) Hunger.back(p);
         if (time == 20) lost = died != null && !recovered && bagAtDeath - (36 - Gear.free(p)) > 2;
         if (hurtFor > 70 && p.containerMenu != p.inventoryMenu) { Infuse.rescue(p); p.closeContainer(); closedAt = tick; if (craft || Melt.busy() || Infuse.busy()) Storage.drop(p); }
@@ -748,7 +758,7 @@ final class Shift {
             return;
         }
         // once per visit the bag gets emptied; after that it belongs to the crafter, or its ingredients would go straight back into the chests
-        if ((on || hauling) && !(craft && Craft.began && trash == 0 && !Pack.busy()) && !Melt.busy() && !Infuse.busy()) {
+        if ((on || hauling) && !(craft && craftOnly && !Craft.began && Gear.free(p) >= 9) && !(craft && Craft.began && trash == 0 && !Pack.busy()) && !Melt.busy() && !Infuse.busy()) {
             // rubbish first, so that only good things reach the chests
             if (trash > 0) { note = "taking out the trash"; emptying(p); return; }
             if (Fighter.JUNK.get() && Fighter.TRASH.get() && !noTrash() && Storage.can() == null && Storage.idle() && Gear.handsFree(p) && !rubbish(p).isEmpty()) { trash = 1; p.connection.sendCommand(Home.clean(Fighter.TRASH_CMD.get())); return; }
@@ -807,6 +817,7 @@ final class Shift {
         if (on && hunt && !craft && Cook.home(p, trips)) { kept = finish; finish = ""; startCraft(); return; }
         if (!craft && !kept.isEmpty()) { finish = kept; kept = ""; }
         if (!finish.isEmpty() && craft) { Craft.giveUp(finish); finish = ""; if (Craft.orders.isEmpty()) endCraft(p); else { quest = null; outNow = false; Craft.begin(); return; } }
+        if (!finish.isEmpty() && order() && Fighter.MADE.get() == Fighter.Made.WEAR && Craft.putOn(p)) return;
         if (!finish.isEmpty()) { String f = finish, w = craftOnly ? Craft.where(p) : ""; finish = ""; giveUp(w.isEmpty() ? f : f + " " + w); return; }
         if (Craft.handing() && !craft) { String w = Craft.where(p); if (!w.isEmpty() && !w.startsWith("It's")) Fighter.say(w); } // on with the day's work
         if (hauling && Gear.free(p) <= 2) { reset(); Fighter.say(full(p) + " I stopped here."); return; }
