@@ -1,0 +1,1 @@
+{ id: "1000000000000021", order_index: 0, loot_size: 1, rewards: [ { item: { count: 1, id: "minecraft:dirt" }, count: 64 }, { item: { count: 1, id: "minecraft:diamond" }, count: 4 }, { item: { count: 1, id: "minecraft:netherite_ingot" } }, { item: { count: 1, id: "minecraft:stone" }, count: 16 } ], title: "Pick" }

@@ -129,7 +129,7 @@ final class Build {
         } catch (RuntimeException e) { forget(); return ""; }
     }
     private static void fresh(Print b, Home.Spot s) {
-        settled.clear(); never.clear(); hole = null; holeFor = 0; filled.clear(); turns.clear(); tested.clear(); easy.clear(); lean = false; tired = 0; least = 1 << 30; paceAt = 0;
+        collected = told2 = false; sum = ""; kinds = lacks = 0; settled.clear(); never.clear(); hole = null; holeFor = 0; filled.clear(); turns.clear(); tested.clear(); easy.clear(); lean = false; tired = 0; least = 1 << 30; paceAt = 0;
         print = b; from = source; site = s; asked = clearing = sent = loose = false; left = -1; total = rounds = 0; dry = idle = loads = 0; last = low = 1 << 30; since = 0; packed = false; bad.clear(); cantGet.clear(); load = null;
         for (int k : b.at) if (k != 0 && b.it(k) != null) total++;
     }
@@ -235,10 +235,18 @@ final class Build {
     static void waiting(LocalPlayer p) {
         if (until == 0 || System.currentTimeMillis() < until || !p.isAlive() || print == null || site == null) return;
         if (Shift.on) { if (!wrapping && Shift.kind().equals("mine")) { wrapping = true; Routine.quietly(() -> Shift.wrapUp("Time for the next thing.")); } return; }
-        if (Shift.busy()) return; until = 0; wrapping = false; cantGet.clear(); bad.clear(); dry = loads = 0; last = 1 << 30; Craft.again(); Fighter.say("Trying the build again."); Routine.quietly(Shift::startBuild);
+        if (Shift.busy()) return; until = 0; wrapping = collected = false; cantGet.clear(); bad.clear(); dry = loads = 0; last = 1 << 30; Craft.again(); Fighter.say("Trying the build again."); Routine.quietly(Shift::startBuild);
     }
     private static final Set<Item> tested = new HashSet<>(), easy = new HashSet<>(); private static boolean lean;
     static void begin() { there.clear(); }
+
+    /** First everything it needs, then the building. What's counted is what's in the chests and the bag, against the whole plan. */
+    private static boolean collected; static int kinds, lacks;
+    private static String list(Map<Item, Integer> m) { return String.join(", ", m.entrySet().stream().limit(6).map(e -> e.getValue() + " " + Craft.name(e.getKey())).toList()) + (m.size() > 6 ? " and " + (m.size() - 6) + " more kinds" : ""); }
+    private static Map<Item, Integer> lacking(LocalPlayer p, Map<Item, Integer> m) { Map<Item, Integer> l = new LinkedHashMap<>(); m.forEach((i, n) -> { int have = Craft.stock(i) + Craft.bag(p, i); if (have < n) l.put(i, n - have); }); return l; }
+    static String collecting() { return collected || !Fighter.BUILD_FIRST.get() || print == null || kinds == 0 ? "" : "Collecting for " + print.name + ": " + (kinds - lacks) + " of " + kinds + " kinds are there"; }
+    /** One last look at every block of the plan */
+    private static String checked(LocalPlayer p) { there.clear(); Set<Item> no = Set.copyOf(cantGet); cantGet.clear(); Map<Item, Integer> m = missing(p, 100_000); cantGet.addAll(no); return m.isEmpty() ? " I checked all " + total + " blocks against the plan and they're all there." : " Still missing: " + list(m) + "."; }
 
     /** At home: packs the next load. Null while busy, "go" when it can leave, otherwise why it's finished. */
     static String home(LocalPlayer p) {
@@ -246,19 +254,22 @@ final class Build {
         if (packed) return "go"; // it may still be healing or getting dressed
         if (!Craft.ready()) return null;
         Pots.shopping = null; Map<Item, Integer> m = missing(p, 22);
-        if (left == 0) never.clear(); if (left == 0 || loads > 0 && left >= last && barred == left) { forget(); return finished(); }
+        if (left == 0) never.clear(); if (left == 0 || loads > 0 && left >= last && barred == left) { forget(); return finished() + (left == 0 ? sum : ""); }
         if (!back) { /* still the same visit: this runs once a tick */ } else if (loads > 0 && left >= last) { if (++dry >= 3) return "later:I'm stuck on the last " + left + " blocks of " + print.name + ". " + (cantGet.isEmpty() ? "" : "I couldn't get " + names(cantGet) + "."); loose = true; } else dry = 0; last = left; back = false;
         // whatever isn't in the chests gets made or fetched first, all of it on one round
         if (!Craft.ready()) return null;
+        boolean first = Fighter.BUILD_FIRST.get() && !collected; if (first) { Map<Item, Integer> whole = missing(p, 100_000), l = lacking(p, whole); int was = lacks; kinds = whole.size() + cantGet.size(); lacks = l.size();
+            if (l.isEmpty() || rounds >= 200) { collected = true; first = false; rounds = 0; lean = false; tested.clear(); easy.clear(); String s = cantGet.isEmpty() ? "I have everything for " + print.name + ": " + whole.values().stream().mapToInt(i -> i).sum() + " blocks of " + whole.size() + " kinds. Now I'm building." : "I have everything for " + print.name + " except " + names(cantGet) + ". I'm building the rest."; if (loads == 0 || was > 0) Fighter.say(s); }
+            else { if (!told2) { told2 = true; Fighter.say("First I'm collecting everything for " + print.name + ". Still missing: " + list(l) + "."); } m = whole; } }
         int there = 0; Map<Item, Integer> all = missing(p, 10_000), ready = new LinkedHashMap<>(); int slots = 0; for (var e : all.entrySet()) { int have = Math.min(e.getValue(), Craft.stock(e.getKey()) + Craft.bag(p, e.getKey())), max = new ItemStack(e.getKey()).getMaxStackSize(); if (have <= 0) continue; if (slots >= 22) break; have = Math.min(have, (22 - slots) * max); slots += (have + max - 1) / max; ready.put(e.getKey(), have); there += have; }
         boolean short_ = false; for (var e : m.entrySet()) short_ |= Craft.stock(e.getKey()) + Craft.bag(p, e.getKey()) < e.getValue();
-        if (short_ && dry == 0 && (there >= 32 || there >= left)) { m = ready; tested.clear(); easy.clear(); lean = false; } // something to do already: the rest can come later
+        if (short_ && !first && dry == 0 && (there >= 32 || there >= left)) { m = ready; tested.clear(); easy.clear(); lean = false; } // something to do already: the rest can come later
         else if (short_ && !lean) { // what it can make from the chests comes before anything it has to go out for. One sort a tick, it's a lot of sums
             for (var e : m.entrySet()) { int have = Craft.stock(e.getKey()) + Craft.bag(p, e.getKey()); if (have >= e.getValue() || !tested.add(e.getKey())) continue; if (Craft.preview(p, e.getKey(), e.getValue() - have).lack.isEmpty()) easy.add(e.getKey()); return null; }
-            lean = true; if (!easy.isEmpty()) { for (var e : m.entrySet()) if (easy.contains(e.getKey())) { int have = Craft.stock(e.getKey()) + Craft.bag(p, e.getKey()); if (have < e.getValue()) Craft.also(e.getKey(), e.getValue() - have, "making things for " + print.name); } tested.clear(); easy.clear(); if (++rounds < 40) { Shift.startCraft(); return null; } }
+            lean = true; if (!easy.isEmpty()) { for (var e : m.entrySet()) if (easy.contains(e.getKey())) { int have = Craft.stock(e.getKey()) + Craft.bag(p, e.getKey()); if (have < e.getValue()) Craft.also(e.getKey(), e.getValue() - have, "making things for " + print.name); } tested.clear(); easy.clear(); if (++rounds < (first ? 200 : 40)) { Shift.startCraft(); return null; } }
         }
         int asks = 0; for (var e : m.entrySet()) { int have = Craft.stock(e.getKey()) + Craft.bag(p, e.getKey()); if (have < e.getValue()) { Craft.also(e.getKey(), e.getValue() - have, "making things for " + print.name); asks++; } }
-        if (asks > 0 && ++rounds < 40) { Shift.startCraft(); return null; }
+        if (asks > 0 && ++rounds < (first ? 200 : 40)) { Shift.startCraft(); return null; } if (first) { rounds = 200; return null; }
         lean = false; tested.clear(); easy.clear(); Craft.orders.removeIf(o -> o.quiet); rounds = 0;
         if (m.isEmpty() && turned == 0) return "later:I can't get " + names(cantGet) + ", which is all that's left of " + print.name + ".";
         load = new ArrayList<>(); // something to climb with
@@ -267,7 +278,7 @@ final class Build {
     }
     static void cant(Item i) { cantGet.add(i); RunLog.add("Leaving out " + Craft.name(i) + ": " + Craft.result); }
     private static String names(Collection<Item> l) { return String.join(", ", l.stream().limit(5).map(Craft::name).toList()); }
-    private static boolean packed, back; private static int low, since;
+    private static boolean packed, back, told2; private static String sum = ""; private static int low, since;
     /** At the site. Null while building, otherwise it's time to go home. */
     static String work(LocalPlayer p) {
         Shift.note = "building " + print.name + (left >= 0 && total > 0 ? ", " + (100 - 100 * left / Math.max(1, total)) + "%" : "");
@@ -279,7 +290,7 @@ final class Build {
         if (++checkAt % (print.at.length > 200_000 ? 600 : 100) == 0) missing(p, 0);
         if (BaritoneLink.working()) { idle = 0; return null; }
         if (++idle < 25) return null;
-        missing(p, 0); if (left == 0) { sent = false; return "It's finished"; }
+        missing(p, 0); if (left == 0) { sum = checked(p); missing(p, 0); if (left == 0) { sent = false; return "It's finished"; } }
         BaritoneLink.command("cancel"); hands = true; placed = 0; cell = null; queue.clear(); return null;
     }
 

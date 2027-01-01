@@ -59,7 +59,7 @@ final class Moves {
         if (!on || Math.abs(dy) > 20) { fallen = 0; return; }
         // Touching down in the server's eyes every two blocks keeps a fall from ever adding up
         if (dy < 0) fallen -= dy; else fallen = 0;
-        if (fallen > 1.8) { fallen = 0; p.connection.send(new ServerboundMovePlayerPacket.StatusOnly(true)); p.fallDistance = 0; }
+        if (fallen > 1.8 && !DuelTech.diving(p)) { fallen = 0; p.connection.send(new ServerboundMovePlayerPacket.StatusOnly(true)); p.fallDistance = 0; }
 
         if (!bot) return;
         if (p.getDeltaMovement().y < -0.35 && saves < 12 && deadly(p)) {

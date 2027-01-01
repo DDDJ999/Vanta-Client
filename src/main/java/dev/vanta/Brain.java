@@ -90,7 +90,7 @@ final class Brain {
             return post(body(words, notes, true)).thenCompose(r -> r.statusCode() == 400 ? post(body(words, notes, false)) : CompletableFuture.completedFuture(r)).thenApply(r -> { if (r.statusCode() != 200) throw new IllegalStateException("it answered with error " + r.statusCode()); return JsonParser.parseString(r.body()).getAsJsonObject().getAsJsonObject("message").get("content").getAsString(); }); })
             .whenComplete((text, x) -> mc.execute(() -> { busy = false; if (mc.player == null || mc.level != level) return;
                 if (x != null) { looked = 0; RunLog.add("The local AI didn't answer: " + x); Fighter.say("My AI didn't answer in time. " + other); return; } if (text == null) { Fighter.say(other); return; }
-                try { Fighter.say(act(mc.player, text, other, Talk.question(words))); } catch (RuntimeException | LinkageError e) { Report.crashed(e); Fighter.say(other); } }));
+                try { Fighter.say(act(mc.player, text, other, Talk.question(words) || words.trim().split("\\s+").length < 2)); } catch (RuntimeException | LinkageError e) { Report.crashed(e); Fighter.say(other); } }));
     }
     private static final java.util.regex.Pattern MANY = java.util.regex.Pattern.compile("^(?:get|make|craft|keep|bring|cook)\\b.*"), MAY = java.util.regex.Pattern.compile("^(?:get|make|craft|keep|bring|cook|mine|farm|hunt|where|how many|sort|come home|gear up|look for loot|harvest|go to|find|what are you doing|pause|continue|stop)\\b.*");
     /** Does what came back, as if the player had said it, but only the harmless kinds of things. */

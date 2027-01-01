@@ -30,7 +30,7 @@ final class Kit {
         if (!there && n >= 0) l.add(id + "=" + n);
         Fighter.put(Fighter.KIT_LIST, l);
     }
-    static int carried(LocalPlayer p, Entry e) { int n = 0; for (ItemStack s : p.getInventory().items) if (e.is(s)) n += s.getCount(); return n; }
+    static int carried(LocalPlayer p, Entry e) { int n = 0; for (ItemStack s : p.getInventory().items) if (e.is(s)) n += s.getCount(); return n + Pack.kit(p, e::is); }
     private static Entry entry(ItemStack s) { for (Entry e : list()) if (e.n > 0 && e.is(s)) return e; return null; }
     /** How many of this kind are part of the kit. 0 for anything else. */
     static int amount(ItemStack s) { if (Shift.craft || !Fighter.KIT.get() && Pots.shopping == null || !s.isComponentsPatchEmpty() && !s.isDamageableItem()) return 0; Entry e = entry(s); return e == null ? 0 : e.n; }
@@ -103,6 +103,6 @@ final class Kit {
     // ---------------------------------------------------------------- wood on the way
 
     /** Wood in the bag, counted in planks */
-    static int wood(LocalPlayer p) { int n = 0; for (ItemStack s : p.getInventory().items) n += s.is(ItemTags.LOGS) ? s.getCount() * 4 : s.is(ItemTags.PLANKS) ? s.getCount() : 0; return n; }
+    static int wood(LocalPlayer p) { int n = 0; for (ItemStack s : p.getInventory().items) n += s.is(ItemTags.LOGS) ? s.getCount() * 4 : s.is(ItemTags.PLANKS) ? s.getCount() : 0; return n + 4 * Pack.kit(p, s -> s.is(ItemTags.LOGS)) + Pack.kit(p, s -> s.is(ItemTags.PLANKS)); }
     static int woodWanted() { if (!Fighter.KIT.get()) return 0; for (Entry e : list()) if (e.id.equals(LOGS)) return e.n * 4; return 0; }
 }

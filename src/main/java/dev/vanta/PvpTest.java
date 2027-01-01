@@ -39,11 +39,11 @@ public class PvpTest {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) { if (!made && mc.getOverlay() == null && mc.screen != null) { made = true; mc.options.renderDistance().set(6); mc.createWorldOpenFlows().createFreshLevel("v" + System.currentTimeMillis(), new LevelSettings("v", GameType.SURVIVAL, false, Difficulty.NORMAL, true, new GameRules(), WorldDataConfiguration.DEFAULT), new WorldOptions(1L, false, false), r -> r.registryOrThrow(Registries.WORLD_PRESET).getHolderOrThrow(WorldPresets.FLAT).value().createWorldDimensions(), new net.minecraft.client.gui.screens.TitleScreen()); } return; }
         var p = mc.player; if (p == null) return; t++; mc.getToasts().clear(); int s = t - mark; var srv = mc.getSingleplayerServer(); var l = srv.overworld(); low = Math.min(low, p.getHealth());
-        srv.execute(() -> { if (ch != null) { ch.outboundMessages().clear(); left = Math.min(left, foe.getHealth()); } });
+        if (phase != 20) srv.execute(() -> { if (ch != null) { ch.outboundMessages().clear(); left = Math.min(left, foe.getHealth()); } });
         if (t % 100 == 0) ShiftTest.log("t=" + t + " phase " + phase + " doing '" + Parts.doing + "' hits " + Duel.hits + " crits " + Duel.crits + " shots " + DuelBow.shots + " blown " + DuelBoom.blown + " dodged " + DuelBow.dodged + " hp " + p.getHealth() + " foe " + left + " pos " + (o == null ? "" : p.position().subtract(Vec3.atLowerCornerOf(o))));
         var o_ = mc.options;
         switch (phase) {
-            case 0 -> { if (t == 40) { off(); Fighter.put(Fighter.MODE, Fighter.Mode.AUTO); srv.execute(() -> { l.getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(false, srv); l.getGameRules().getRule(GameRules.RULE_KEEPINVENTORY).set(true, srv); l.getGameRules().getRule(GameRules.RULE_DAYLIGHT).set(false, srv); l.setDayTime(6000); o = l.players().get(0).blockPosition(); ShiftTest.clearMobs(l); join(srv, l); put(3, 0); dress(l.players().get(0), Items.DIAMOND_SWORD); }); } if (t == 120) next(); }
+            case 0 -> { if (t == 40) { off(); Fighter.put(Fighter.MODE, Fighter.Mode.AUTO); srv.execute(() -> { l.getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(false, srv); l.getGameRules().getRule(GameRules.RULE_KEEPINVENTORY).set(true, srv); l.getGameRules().getRule(GameRules.RULE_DAYLIGHT).set(false, srv); l.setDayTime(6000); o = l.players().get(0).blockPosition(); ShiftTest.clearMobs(l); join(srv, l); put(3, 0); dress(l.players().get(0), Items.DIAMOND_SWORD); }); } if (t == 120) { if (Integer.getInteger("vanta.phase", 0) > 0) { phase = Integer.getInteger("vanta.phase"); mark = t; } else next(); } }
             case 1 -> { // friends and people who did nothing
                 if (s == 1) { Duel.put(Duel.FRIENDS, List.of("rival")); Duel.put(Duel.WHO, Duel.Who.ALL); h0 = Duel.hits; }
                 if (s == 60) { check(Duel.hits == h0, "a friend isn't touched"); Duel.put(Duel.FRIENDS, List.of()); Duel.put(Duel.WHO, Duel.Who.BACK); }
@@ -58,6 +58,7 @@ public class PvpTest {
                 if (s > 60) { int k = s; srv.execute(() -> { double x = Math.abs((k % 160) - 80) * 0.2 - 8; foe.moveTo(o.getX() + x, o.getY(), o.getZ() + 22); if (foe.getHealth() < 20) { y0 += 1; foe.setHealth(20); } foe.invulnerableTime = 0; }); }
                 if (s == 61) y0 = 0; if (s == 100) ShiftTest.shot("v_bow");
                 if (s == 460) { int n = DuelBow.shots - h0; check(n >= 8 && y0 >= n * 0.5, (int) y0 + " of " + n + " arrows hit somebody walking 22 blocks away"); phase = 12; mark = t; } }
+            case 20 -> spar(s, p, l);
             case 12 -> { if (s == 330) Duel.put(Duel.DODGE, true); // the crossbow, and taking a hit
                 if (s == 1) srv.execute(() -> { dress(l.players().get(0), Items.DIAMOND_SWORD, Items.CROSSBOW); l.players().get(0).getInventory().setItem(9, new ItemStack(Items.ARROW, 64)); put(0, 18); y0 = 0; });
                 if (s == 2) h0 = DuelBow.shots; if (s > 2) srv.execute(() -> { if (foe.getHealth() < 20) { y0++; foe.setHealth(20); } foe.invulnerableTime = 0; });
@@ -71,8 +72,9 @@ public class PvpTest {
                 if (s == 41) { low = 99; h0 = DuelBow.dodged; k0 = 0; } if (s > 41 && p.hurtTime == 9) k0++;
                 if (s == 390) { check(DuelBow.dodged > h0 && k0 <= 3, "10 arrows shot at me, " + k0 + " hit"); next(); } }
             case 5 -> { // crystals
-                if (s == 1) { off(); srv.execute(() -> { var q = l.players().get(0); base(q, .5, .5); dress(q, Items.DIAMOND_SWORD, Items.END_CRYSTAL, Items.OBSIDIAN); suit(q); put(4, 0); left = 20; }); h0 = DuelBoom.blown; }
+                if (s == 1) { off(); srv.execute(() -> { var q = l.players().get(0); base(q, .5, .5); dress(q, Items.DIAMOND_SWORD, Items.END_CRYSTAL, Items.OBSIDIAN); suit(q); put(4, 0); kit(foe, false); left = 20; }); h0 = DuelBoom.blown; }
                 if (s == 60) { low = 99; Duel.put(Duel.WHO, Duel.Who.ALL); Duel.put(Duel.CRYSTAL, true); Duel.put(Duel.SHELL, true); } if (s == 70) ShiftTest.shot("v_crystal");
+                if (s >= 58 && s < 100) ShiftTest.log("boom " + s + ": foe " + left + " at " + foe.distanceTo(p) + " hits " + Duel.hits + " blown " + DuelBoom.blown + " hp " + p.getHealth() + " crystals " + p.level().getEntitiesOfClass(net.minecraft.world.entity.boss.enderdragon.EndCrystal.class, p.getBoundingBox().inflate(8)).size() + " obsidian " + p.getInventory().countItem(Items.OBSIDIAN) + " armor " + foe.getArmorValue());
                 if (s > 60 && (left <= 0 || s > 300)) { check(DuelBoom.blown > h0 && left < 12, "crystals: " + (DuelBoom.blown - h0) + " blown up, they had " + left + " left after " + (s - 60) + " ticks"); check(p.isAlive() && low > 5, "and I kept " + low + " health"); next(); srv.execute(() -> { srv.getPlayerList().remove(foe); foe.remove(Entity.RemovalReason.KILLED); join(srv, l); put(300, 300); }); } }
             case 6 -> { // anchors
                 if (s == 1) { off(); srv.execute(() -> { var q = l.players().get(0); q.setHealth(20); o = o.offset(100, 0, 0); base(q, .5, .5); dress(q, Items.DIAMOND_SWORD, Items.RESPAWN_ANCHOR, Items.GLOWSTONE); suit(q); }); h0 = DuelBoom.blown; }
@@ -107,6 +109,31 @@ public class PvpTest {
                 if (s == 90) gateOff(); if (s == 100) ShiftTest.shot("v_menu5"); if (s == 110) { mc.setScreen(null); ShiftTest.done(); phase = 99; } }
             default -> { }
         }
+    }
+    // ---- a sparring partner that fights back: runs at you, strafes, hits at full charge, blocks between hits when it has a shield
+    static int round, mine, theirs, air; static volatile float dealt, taken; static final String[] NAME = {"old, sword", "new, sword", "old, against a shield", "new, against a shield", "new, own shield", "new, cobweb", "new, mace and wind charges", "new, sprint hits only", "new, critical when close"}; static final float[] D = new float[9], T = new float[9]; static boolean live;
+    static void kit(ServerPlayer q, boolean shield) { q.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.DIAMOND_HELMET)); q.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.DIAMOND_CHESTPLATE)); q.setItemSlot(EquipmentSlot.LEGS, new ItemStack(Items.DIAMOND_LEGGINGS)); q.setItemSlot(EquipmentSlot.FEET, new ItemStack(Items.DIAMOND_BOOTS)); q.setItemSlot(EquipmentSlot.OFFHAND, shield ? new ItemStack(Items.SHIELD) : ItemStack.EMPTY); }
+    static void foeTick(ServerPlayer me, boolean shield) {
+        for (Object x; (x = ch.outboundMessages().poll()) != null; ) { if (x instanceof net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket m && m.getId() == foe.getId()) foe.setDeltaMovement(m.getXa(), m.getYa(), m.getZa()); }
+        float h = foe.getHealth(); if (h < 20) { dealt += 20 - h; foe.setHealth(20); } h = me.getHealth(); if (h < 20) { taken += 20 - h; me.setHealth(20); } me.getFoodData().setFoodLevel(18);
+        Vec3 d = me.getEyePosition().subtract(foe.getEyePosition()); float yaw = (float) (net.minecraft.util.Mth.atan2(d.z, d.x) * 57.29578) - 90; foe.setYRot(yaw); foe.setYHeadRot(yaw); foe.setXRot(0);
+        Vec3 e = foe.getEyePosition(); var b = me.getBoundingBox(); double g = e.distanceTo(new Vec3(net.minecraft.util.Mth.clamp(e.x, b.minX, b.maxX), net.minecraft.util.Mth.clamp(e.y, b.minY, b.maxY), net.minecraft.util.Mth.clamp(e.z, b.minZ, b.maxZ)));
+        boolean block = shield && !foe.getCooldowns().isOnCooldown(Items.SHIELD) && foe.getAttackStrengthScale(0) < 0.8f && g < 5; if (block && !foe.isUsingItem()) foe.startUsingItem(net.minecraft.world.InteractionHand.OFF_HAND); if (!block && foe.isUsingItem()) foe.stopUsingItem();
+        foe.zza = block ? 0.2f : g > 1.5 ? 1 : 0; foe.xxa = (foe.tickCount / 17 % 2 == 0 ? 0.6f : -0.6f) * (block ? 0.2f : 1); foe.setSprinting(!block && g > 1.5); foe.setJumping(false);
+        if (!block && g < 3 && foe.getAttackStrengthScale(0.5f) >= 0.95f) { foe.attack(me); foe.swing(net.minecraft.world.InteractionHand.MAIN_HAND); theirs++; }
+        foe.doTick(); if (!foe.onGround()) air++;
+    }
+    static void spar(int s, net.minecraft.client.player.LocalPlayer p, ServerLevel l) {
+        var srv = l.getServer(); int k = s % 700, n = s / 700 + Integer.getInteger("vanta.round", 0); if (n >= NAME.length) { if (phase == 20) { for (int i = 0; i < NAME.length; i++) ShiftTest.log("spar " + NAME[i] + ": gave " + D[i] + ", took " + T[i]);
+            check(D[1] / Math.max(1, T[1]) > 1.5f * D[0] / Math.max(1, T[0]), "the new way trades better: " + D[1] + ":" + T[1] + " against " + D[0] + ":" + T[0]); check(D[3] / Math.max(1, T[3]) > D[2] / Math.max(1, T[2]), "and against a shield: " + D[3] + ":" + T[3] + " against " + D[2] + ":" + T[2]); off(); ShiftTest.done(); phase = 99; } return; }
+        boolean sh = n == 2 || n == 3;
+        if (k == 1) { live = false; Duel.put(Duel.WHO, Duel.Who.OFF); srv.execute(() -> { var me = l.players().stream().filter(q -> q != foe).findFirst().get(); for (BlockPos q : BlockPos.betweenClosed(o.offset(-30, 0, -30), o.offset(30, 2, 30))) if (!l.getBlockState(q).isAir()) l.setBlockAndUpdate(q, Blocks.AIR.defaultBlockState());
+            Item[] hot = n == 3 ? new Item[]{Items.DIAMOND_SWORD, Items.DIAMOND_AXE} : n == 2 ? new Item[]{Items.DIAMOND_SWORD, Items.DIAMOND_AXE} : n == 5 ? new Item[]{Items.DIAMOND_SWORD, Items.COBWEB} : n == 6 ? new Item[]{Items.DIAMOND_SWORD, Items.MACE, Items.WIND_CHARGE} : new Item[]{Items.DIAMOND_SWORD};
+            dress(me, hot); kit(me, n == 4); base(me, .5, .5); put(0.5, 7); dress(foe, Items.DIAMOND_SWORD); kit(foe, sh); foe.getInventory().selected = 0; foe.setDeltaMovement(Vec3.ZERO); foe.setOnGround(true); }); }
+        if (k == 40) { Duel.put(Duel.TECH, n != 0 && n != 2); DuelTech.style = n == 7 ? 0 : n == 8 ? 1 : 2; Duel.put(Duel.CHASE, true); Duel.put(Duel.WHO, Duel.Who.ALL); dealt = taken = 0; mine = Duel.hits; theirs = 0; live = true; DuelTech.log = true; ShiftTest.log("spar starts: " + NAME[n]); }
+        if (live && k > 40 && k < 660) srv.execute(() -> { var me = l.players().stream().filter(q -> q != foe).findFirst().get(); if (me.isAlive()) foeTick(me, sh); });
+        if (k == 200 || k == 207 || k == 214) ShiftTest.shot("spar_" + n + "_" + k);
+        if (k == 660) { live = false; D[n] = dealt; T[n] = taken; ShiftTest.log("spar " + NAME[n] + ": gave " + dealt + " in " + (Duel.hits - mine) + " hits, took " + taken + " in " + theirs + " swings; sprint " + DuelTech.sprints + " crit " + Duel.crits + " upper " + DuelTech.ups + " breaks " + DuelTech.breaks + " blocks " + DuelTech.blocks + " resets " + DuelTech.resets + " webs " + DuelTech.webs + " smashes " + DuelTech.smashes + " from " + DuelTech.fell + " lost " + DuelTech.lost + " techcrits " + DuelTech.crits); Duel.put(Duel.WHO, Duel.Who.OFF); }
     }
     static void gateOff() { Parts.gate = () -> "This part only works on servers that are yours, so nobody gets cheated on and your account doesn't get banned."; page("Fight"); }
     static void page(String s) { MenuScreen.part = s; MenuScreen.show("pvp"); Minecraft.getInstance().setScreen(new MenuScreen(null)); }

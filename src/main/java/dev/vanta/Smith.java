@@ -35,7 +35,7 @@ final class Smith {
 
     private static final Map<BlockPos, Integer> visits = new HashMap<>();
     static void halt() { clicks.clear(); }
-    static void begin() { visits.clear(); stock.clear(); todo.clear(); clicks.clear(); planned = tidy = false; tries = 0; expect = null; made.clear(); }
+    static void begin() { visits.clear(); stock.clear(); todo.clear(); clicks.clear(); planned = tidy = false; tries = 0; expect = null; made.clear(); pack = null; }
     static void reset() { begin(); cant.clear(); }
     static boolean wanted() { return !Craft.handing() && Pots.shopping == null && !Shift.craft && !Shift.build && Fighter.SMITH.get() && Fighter.GEAR.get(); }
 
@@ -69,9 +69,11 @@ final class Smith {
         return x.sticks.length == 1 ? !Gear.armed(p) : Gear.best(p, 0) == 0;
     }
     /** What it could make right here from what it carries. */
-    static boolean planRoad(LocalPlayer p) {
+    static boolean planRoad(LocalPlayer p) { return planRoad(p, false); }
+    /** pack: count the kit in the backpack too */
+    static boolean planRoad(LocalPlayer p, boolean pack) {
         begin(); planned = road = true;
-        int[] have = new int[6]; for (int k = 0; k < 6; k++) have[k] = bag(p, k);
+        int[] have = new int[6]; for (int k = 0; k < 6; k++) { int q = k; have[k] = bag(p, k) + (pack ? Pack.kit(p, s -> kind(s) == q) : 0); }
         list(p, have); return !todo.isEmpty();
     }
     private static void list(LocalPlayer p, int[] have) {
@@ -123,17 +125,23 @@ final class Smith {
     }
 
     /** One step at the crafting table. Returns true when everything is made. */
+    /** The squares of the backpack's crafting upgrade while that's what it works on, the result first */
+    static List<Slot> pack;
+    private static Slot at(AbstractContainerMenu m, int i) { return pack != null && m == p().containerMenu && m != p().inventoryMenu ? pack.get(i) : m.getSlot(i); }
+    private static LocalPlayer p() { return net.minecraft.client.Minecraft.getInstance().player; }
+    /** From a square of the backpack's grid to an empty place in the bag. A shift-click would put it into the backpack. */
+    private static void out(LocalPlayer p, Slot from) { Set<Integer> used = new HashSet<>(); for (int[] c : clicks) used.add(c[0]); for (Slot q : p.containerMenu.slots) if (q.container == p.getInventory() && q.getContainerSlot() < 36 && !q.hasItem() && !used.contains(q.index)) { int pick = ClickType.PICKUP.ordinal(); clicks.add(new int[]{from.index, 0, pick}); clicks.add(new int[]{q.index, 0, pick}); return; } }
     static boolean craft(LocalPlayer p) {
         AbstractContainerMenu m = p.containerMenu;
         if (!clicks.isEmpty()) { int[] c = clicks.poll(); Gear.click(p, m, c[0], c[1], ClickType.values()[c[2]]); wait = 0; return false; }
         if (expect != null) { // the grid is filled: only take what it was meant to become
-            ItemStack r = m.getSlot(0).getItem();
+            ItemStack r = at(m, 0).getItem();
             boolean right = expect == Items.OAK_PLANKS ? r.is(ItemTags.PLANKS) : r.is(expect);
             if (!right && wait++ < 10) return false;
             wait = 0;
             Item was = expect; expect = null;
             if (right) {
-                Gear.click(p, m, 0, 0, ClickType.QUICK_MOVE); tries = 0;
+                if (pack == null) Gear.click(p, m, 0, 0, ClickType.QUICK_MOVE); else out(p, pack.get(0)); tries = 0;
                 if (was != Items.OAK_PLANKS && was != Items.STICK) { made.add(new ItemStack(was).getHoverName().getString()); todo.removeIf(x -> x.out == was); }
             } else if (++tries > 2) { cant.add(was); todo.removeIf(x -> x.out == was || was == Items.STICK && x.sticks.length > 0 || was == Items.OAK_PLANKS && x.sticks.length > 0); tries = 0; }
             clear(p, m);
@@ -187,9 +195,9 @@ final class Smith {
             int n = s.getCount(), at = -1; for (Slot q : p.containerMenu.slots) if (q.container == p.getInventory() && q.getContainerSlot() == i) at = q.index;
             if (at < 0) continue;
             clicks.add(new int[]{at, 0, pick});
-            while (n > 0 && c < cells.length) { clicks.add(new int[]{cells[c++], 1, pick}); n--; }
+            while (n > 0 && c < cells.length) { clicks.add(new int[]{at(p.containerMenu, cells[c++]).index, 1, pick}); n--; }
             if (n > 0) clicks.add(new int[]{at, 0, pick});
         }
     }
-    private static void clear(LocalPlayer p, AbstractContainerMenu m) { for (int i = 1; i <= (m == p.inventoryMenu ? 4 : 9); i++) if (m.getSlot(i).hasItem()) clicks.add(new int[]{i, 0, ClickType.QUICK_MOVE.ordinal()}); }
+    private static void clear(LocalPlayer p, AbstractContainerMenu m) { for (int i = 1; i <= (m == p.inventoryMenu ? 4 : 9); i++) if (at(m, i).hasItem()) { if (pack != null && m != p.inventoryMenu) out(p, at(m, i)); else clicks.add(new int[]{i, 0, ClickType.QUICK_MOVE.ordinal()}); } }
 }

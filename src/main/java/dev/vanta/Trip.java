@@ -18,14 +18,19 @@ final class Trip {
     static void protect(LocalPlayer p) {
         if (protect) { protect = guard = false; Feet.release(); Fighter.say("Not guarding any more." + tally()); return; }
         if (Shift.on || Shift.busy() || on() || Starter.busy() || BaritoneLink.working()) Fighter.halt(); if (Fighter.MODE.get() == Fighter.Mode.OFF) Fighter.put(Fighter.MODE, Fighter.Mode.AUTO);
-        protect = guard = true; fled = false; post = p.blockPosition(); since = System.currentTimeMillis(); before = Fighter.kills; Fighter.say("I'm watching over you. I stay here, fight what attacks, and eat. Move to take over again.");
+        protect = guard = true; fled = false; Guard.unhide(); post = p.blockPosition(); since = System.currentTimeMillis(); before = Fighter.kills; Fighter.say("I'm watching over you. I stay here, fight what attacks, and eat. Move to take over again.");
     }
     private static String tally() { int k = Fighter.kills - before; long m = (System.currentTimeMillis() - since) / 60000; return " " + m + (m == 1 ? " minute, " : " minutes, ") + k + (k == 1 ? " mob" : " mobs") + " killed."; }
     /** The player took a step: theirs again */
-    static void hands() { if (protect) { protect = guard = false; Feet.release(); Fighter.say("You're back in control." + tally()); } }
+    static void hands() { if (protect) { protect = guard = false; Feet.release(); Fighter.say("You're back in control." + tally() + (Guard.hiding() ? " I put blocks around you, just dig out." : "")); Guard.unhide(); } }
+    static boolean shield(LocalPlayer p) {
+        if (!p.getOffhandItem().isEmpty()) return false; for (int i = 0; i < 36; i++) if (p.getInventory().getItem(i).getItem() instanceof net.minecraft.world.item.ShieldItem) { Gear.click(p, p.inventoryMenu, i < 9 ? i + 36 : i, 40, net.minecraft.world.inventory.ClickType.SWAP); return true; } return false;
+    }
     private static void stay(LocalPlayer p) {
         if (Shift.on || Shift.busy()) return; if (fled) { fled = false; post = p.blockPosition(); } guard = true;
         if (p.getHealth() < p.getMaxHealth() * 0.4f && sinceHurt < 60 && Home.set() && Home.spot().here(p) && !Home.spot().near(p, 24)) { fled = true; Feet.release(); Fighter.say("This is getting dangerous, I'm taking you home."); Shift.comeHome(); return; }
+        boolean calm = sinceHurt > 100 && Guard.near(p, 14).isEmpty(); if (!calm || Guard.hiding()) { if (BaritoneLink.working()) Feet.stop(); return; } // never with its back to them
+        if (Gear.handsFree(p) && p.tickCount % 10 == 0 && (Gear.wear(p) || shield(p) || Extras.wear(p))) return; if (Guard.tidy(p)) return;
         if (Math.hypot(p.getX() - post.getX() - 0.5, p.getZ() - post.getZ() - 0.5) > 1.6 && p.onGround()) Feet.to(p, post); else if (BaritoneLink.working()) Feet.stop();
     }
     /** Clicked on the map: any height will do. */

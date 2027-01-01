@@ -138,7 +138,7 @@ final class Storage {
 
     static boolean container(LocalPlayer p, BlockPos b) {
         BlockState s = p.level().getBlockState(b);
-        return s.getBlock() instanceof ChestBlock || s.getBlock() instanceof BarrelBlock || s.is(net.neoforged.neoforge.common.Tags.Blocks.CHESTS) && !(s.getBlock() instanceof EnderChestBlock) && s.hasBlockEntity();
+        return s.getBlock() instanceof ChestBlock || s.getBlock() instanceof BarrelBlock || s.is(net.neoforged.neoforge.common.Tags.Blocks.BARRELS) && s.hasBlockEntity() || s.is(net.neoforged.neoforge.common.Tags.Blocks.CHESTS) && !(s.getBlock() instanceof EnderChestBlock) && s.hasBlockEntity();
     }
     private static List<Home.Chest> nearby(LocalPlayer p) {
         if (!Home.set()) return new ArrayList<>(); BlockPos h = Home.spot().pos();

@@ -30,7 +30,8 @@ final class Night {
     /** Reads along with the log for what matters */
     static void heard(String s) {
         if (s.startsWith("I died at")) { now.deaths++; if (now.died.size() < 5) now.died.add(s.replaceFirst(" and marked it.*", "")); dirty = true; return; }
-        boolean need = s.contains("by myself") || s.contains("chests are full") || s.contains("have no room") || s.startsWith("I'm home with no") || s.contains("still stuck") || s.startsWith("I've been out ") || s.contains("trash can doesn't open");
+        if (s.startsWith("----") || s.startsWith("Report written") || s.startsWith("Gave up on ")) return; // the same thing once more
+        boolean need = s.contains("by myself") || s.contains("bucket in a chest at home") || s.contains("chests are full") || s.contains("have no room") || s.startsWith("I'm home with no") || s.contains("still stuck") || s.startsWith("I've been out ") || s.contains("trash can doesn't open");
         if (need && now.needs.size() < 12) { now.needs.add(s.length() > 160 ? s.substring(0, 157) + "..." : s); dirty = true; }
     }
     static void tick(LocalPlayer p) {

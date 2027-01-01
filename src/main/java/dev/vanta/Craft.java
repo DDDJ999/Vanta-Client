@@ -311,7 +311,7 @@ final class Craft {
     /** Some of everything it takes is there */
     private static boolean stocked(Way w, Pool pool) { for (List<Item> l : groups(w).keySet()) { boolean any = false; for (Item x : l) if (pool.get(x) > 0) { any = true; break; } if (!any) return false; } return true; }
     private static List<Way> ways(Item i, int want, Pool pool, Set<Item> path) {
-        Way own = picked.get(i); if (own != null && !cant.contains(own.id)) return List.of(own);
+        Way own = picked.get(i); if (own != null && !cant.contains(own.id)) return List.of(own); if (noScoop && (i == Items.LAVA_BUCKET || i == Items.WATER_BUCKET)) return book.getOrDefault(i, List.of()).stream().filter(w -> !cant.contains(w.id) && !w.id.getPath().startsWith("scoop/")).toList();
         List<Way> l = new ArrayList<>(); for (Way w : book.getOrDefault(i, List.of())) if (l.size() >= 600) break; else if (l.size() >= 300 && !stocked(w, pool)) continue; else if (!cant.contains(w.id) && (banned.isEmpty() || !hopeless(w, pool)) && w.cells.stream().allMatch(c -> c.isEmpty() || !items(c).isEmpty())) l.add(w);
         if (l.size() < 2) return l;
         Map<Way, Double> v = new IdentityHashMap<>();
@@ -342,7 +342,7 @@ final class Craft {
     }
     /** What one of each costs when there's nothing at all, worked out once with the recipes. It shows the planner the sensible way, so it doesn't have to try them all. */
     private static final double NEVER = 1e7; private static volatile Map<Item, Double> price = Map.of();
-    static double cost(Item i) { return price(i); }
+
     /** What so many will cost with what there is now: a quick look, one step deep. */
     private static double guess(Item x, int need, Pool q, Set<Item> path, boolean big) {
         int rest = need - Math.min(need, q.get(x)); if (rest == 0) return 0; if (near(x, q, big) >= 9) return rest * price(x);
@@ -350,6 +350,8 @@ final class Craft {
     }
     /** About what so many should cost. Much more than that and it's worth looking for another way. */
     private static double fair(Item i, int n) { return 4 * price(i) * n + 20; }
+
+    static double cost(Item i) { return price(i); }
     private static double price(Item i) { Double d = price.get(i); return d == null ? trouble(i) : d; }
     static Map<Item, Double> prices(Map<Item, List<Way>> b) {
         Map<Item, Double> m = new IdentityHashMap<>(); List<Way> all = new ArrayList<>(); b.values().forEach(all::addAll); Map<Way, Map<List<Item>, List<Integer>>> cells = new IdentityHashMap<>(); for (Way w : all) cells.put(w, groups(w));
@@ -460,13 +462,13 @@ final class Craft {
     /** This one goes into the small grid of the bag */
     private static boolean little; private static int good;
     /** Recipes written off get another chance with every new order. */
-    static void again() { asking = null; cant.clear(); fails.clear(); good = 0; }
+    static void again() { asking = null; Scoop.dry = ""; cant.clear(); fails.clear(); good = 0; }
     private static BlockPos spot; private static int uses, waited;
     /** Puts a block down, uses the thing on it, and picks up what it turned into. Null while it's at it, "" when done. */
     private static String apply(LocalPlayer p) {
         if (step.with.length == 1 && !step.way.id.getNamespace().equals("vanta")) return polish(p);
         if (step.way.id.getPath().startsWith("scoop/")) { Item out = step.way.out; if (k <= 0 || bag(p, Items.BUCKET) == 0 && part == 0) return ""; part = 1; int r = Scoop.fill(p, out, k <= 1); if (r == 0) return null; part = 0;
-            if (r < 0) { cant.add(step.way.id); Fighter.say("I found no " + (out == Items.LAVA_BUCKET ? "lava" : "water") + " I can scoop around here."); return ""; } products.add(out); if (out == o()) now().made++; miss = 0; k--; return null; }
+            if (r < 0) { cant.add(step.way.id); RunLog.add("Found no " + Scoop.dry + " to scoop around here"); return ""; } products.add(out); if (out == o()) now().made++; miss = 0; k--; return null; }
         Item base = step.with[0], tool = step.with.length > 1 ? step.with[1] : null; Block to = Block.byItem(step.way.out); var l = p.level(); waited++;
         Shift.note = "making " + name(step.way.out) + " out of " + name(base);
         switch (part) {
@@ -505,8 +507,9 @@ final class Craft {
     static boolean busy() { return doing == Do.LAY || doing == Do.TAKE; }
 
     /** What's in the bag and the chests it has looked into so far does it: no need to open the rest. */
+    private static boolean noScoop; // while there are chests it hasn't looked into: a full bucket may well be in one of them
     private static boolean enough(LocalPlayer p, Order o) {
-        if (stock.isEmpty()) return false; o.count(p); if (o.left() == 0) return true; banned.clear(); Plan q = once(p, o.item, o.left(), pool(p)); return q.lack.isEmpty() && !q.steps.isEmpty();
+        if (stock.isEmpty()) return false; o.count(p); if (o.left() == 0) return true; banned.clear(); Plan q; noScoop = true; try { q = once(p, o.item, o.left(), pool(p)); } finally { noScoop = false; } return q.lack.isEmpty() && !q.steps.isEmpty();
     }
     /** The next chest to look into: one that had something useful last time comes first, then the closest. */
     private static BlockPos likely(LocalPlayer p, Order o) {
@@ -807,6 +810,7 @@ final class Craft {
             o.again = true; RunLog.add("Can't get " + String.join(", ", no) + " for " + name(o.item) + ", so I'm looking through the chests again"); stock.clear(); shut.clear(); alone.clear(); troubles.clear(); again(); hinted = null; goal = null; dry = 0; wanted.clear(); go(Do.SCAN); return null;
         }
         if (!no.isEmpty() && !o.asked) { o.asked = true; if (other(p, o, pl)) { wanted.clear(); go(Do.THINK); return null; } }
+        if (!no.isEmpty() && !Scoop.dry.isEmpty()) { String what = Scoop.dry; Scoop.dry = ""; return end(p, "I need a bucket of " + what + " for " + name(o.item) + ", and I found none around here, all the way down. Put a " + what + " bucket in a chest at home and order again" + (what.equals("lava") ? ", or let me mine deep down for a while: I remember the lava I come past." : ".")); }
         if (!no.isEmpty()) no.replaceAll(x -> x + part(p, pl, x));
         if (!no.isEmpty()) return end(p, "I need " + String.join(", ", no.size() > 4 ? no.subList(0, 4) : no) + (no.size() > 4 ? " and more" : "") + " for " + name(o.item) + ", and I can't get that by myself. Put it in a chest at home and order again.");
         if (!Fighter.FETCH.get()) return end(p, "I'm missing " + lacking(pl) + " for " + name(o.item) + ". Going out for things is switched off.");

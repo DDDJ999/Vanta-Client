@@ -279,6 +279,7 @@ public class MenuScreen extends Screen {
         toggle(1, 0, "Use my backpack", "Fills your Sophisticated Backpack before going home. At home it only takes out what it put in.", Fighter.BACKPACK);
         toggle(0, 1, "Ordinary chests too", "Off: only Lootr's loot chests, which are never a player's. On: every chest and barrel it finds, so keep it away from your friends' bases. It never touches anything within 64 blocks of home.", Fighter.LOOT_ANY);
         action("Empty my backpack", cx + cw - 118, y0 + 5, 118, false, "Takes everything in your backpack to your home chests, your own things too. Food stays in when it has a feeding upgrade.", () -> { minecraft.setScreen(null); Shift.dump(); });
+        if (Quests.there()) action("Collect quest rewards", cx + cw - 250, y0 + 5, 128, false, "Collects what your finished quests give and puts it in your chests. Where there's a choice it takes the most valuable thing.", () -> { minecraft.setScreen(null); String no = p == null ? "Join a world first." : Quests.start(p); Fighter.say(no == null ? "Collecting your quest rewards." : no); });
         action("What to throw away", col(1), y0 + 47, half(), false, "Rubbish stays in the chest it's in, or goes into the trash can.", () -> { show("items"); rebuildWidgets(); });
         cards.add(new int[]{cx, y0 + 74, cw, 40});
         if (p == null) { label("Join a world to look for chests.", cx + 7, y0 + 80, DIM); return; }
@@ -406,17 +407,18 @@ public class MenuScreen extends Screen {
         var p = minecraft.player;
         toggle(0, 0, "Take a kit along", "Tops these up whenever it's home, and never puts them away. They're part of the bag, so they also cover repairs on the road.", Fighter.KIT);
         toggle(1, 0, "Make gear on the road", "When its pickaxe, sword or armor is gone, it puts down a crafting table, makes a new one from the kit and takes the table along. Low on logs, it also mines wood it finds underground, more than 64 blocks from home.", Fighter.ROAD);
-        box = field(cx, y0 + 47, half(), "Search an item to add", search, this::typing); if (!search.isEmpty()) setInitialFocus(box);
+        toggle(0, 1, "Keep it in the backpack", "Spare materials of the kit wait in your Sophisticated Backpack, out of the way. It takes them out when it needs them. Food, totems, torches and tools stay in the bag.", Fighter.KIT_PACK);
+        box = field(cx, y0 + 68, half(), "Search an item to add", search, this::typing); if (!search.isEmpty()) setInitialFocus(box);
         String q = search.toLowerCase(Locale.ROOT).trim();
-        add(new Flat(col(1), y0 + 47, half(), 18, 2, () -> "Comes from\t" + (Kit.box() == null ? "Any chest" : Kit.box().pos().toShortString()), () -> true, d -> { if (Kit.box() != null) { Fighter.put(Fighter.KIT_BOX, ""); said = "It takes the kit from any of its chests."; } else said = p == null ? "Join a world first." : Home.addKitBox(p); rebuildWidgets(); }),
+        add(new Flat(col(1), y0 + 68, half(), 18, 2, () -> "Comes from\t" + (Kit.box() == null ? "Any chest" : Kit.box().pos().toShortString()), () -> true, d -> { if (Kit.box() != null) { Fighter.put(Fighter.KIT_BOX, ""); said = "It takes the kit from any of its chests."; } else said = p == null ? "Join a world first." : Home.addKitBox(p); rebuildWidgets(); }),
             "Your own chest for the kit. Look at it before you open this menu, then click here. It's used first, and nothing else is put into it. Click again for any chest.");
-        live(() -> !said.isEmpty() ? said : q.isEmpty() ? "Change the amounts with - and +." : "Click one to add it.", cx, y0 + 70, said.isEmpty() ? DIM : 0xFFFFD080);
-        int rows = rows(83);
+        live(() -> !said.isEmpty() ? said : q.isEmpty() ? "Change the amounts with - and +." : "Click one to add it.", cx, y0 + 91, said.isEmpty() ? DIM : 0xFFFFD080);
+        int rows = rows(104);
         if (!q.isEmpty()) {
             if ("logs, any kind".contains(q) && Kit.list().stream().noneMatch(e -> e.id().equals(Kit.LOGS))) { action("Add logs, any kind", cx + cw - 130, y0 + h - 23, 130, true, "Counts every sort of log.", () -> { Kit.set(Kit.LOGS, 8); search = ""; page = 0; rebuildWidgets(); }); }
             List<Item> hits = goods().stream().filter(i -> Names.has(i, q)).toList(); pager(hits.size(), rows);
             for (int n = 0; n < rows && page * rows + n < hits.size(); n++) {
-                Item i = hits.get(page * rows + n); int y = y0 + 83 + n * 20; icons.add(new Icon(new ItemStack(i), cx + 3, y + 1));
+                Item i = hits.get(page * rows + n); int y = y0 + 104 + n * 20; icons.add(new Icon(new ItemStack(i), cx + 3, y + 1));
                 add(new Flat(cx, y, cw, 18, 2, () -> "     " + Names.of(i) + "\tAdd", () -> false, d -> { Kit.set(BuiltInRegistries.ITEM.getKey(i).toString(), Math.min(16, new ItemStack(i).getMaxStackSize())); search = ""; page = 0; rebuildWidgets(); }), BuiltInRegistries.ITEM.getKey(i).toString());
             }
             return;
@@ -424,7 +426,7 @@ public class MenuScreen extends Screen {
         List<Kit.Entry> all = List.copyOf(Kit.list()); pager(all.size(), rows);
         careful("Start over", cx + cw - 80, y0 + h - 23, 80, "Puts the kit back to how it came.", () -> Fighter.put(Fighter.KIT_LIST, new ArrayList<>(Fighter.KIT_LIST.getDefault())));
         for (int n = 0; n < rows && page * rows + n < all.size(); n++) {
-            Kit.Entry e = all.get(page * rows + n); int y = y0 + 83 + n * 20; icons.add(new Icon(new ItemStack(e.item()), cx + 3, y + 1));
+            Kit.Entry e = all.get(page * rows + n); int y = y0 + 104 + n * 20; icons.add(new Icon(new ItemStack(e.item()), cx + 3, y + 1));
             add(new Flat(cx, y, cw - 116, 18, 2, () -> "     " + e.name() + "\t" + (p == null ? "" : Kit.carried(p, e) + " of"), () -> true, d -> { }), "How many it carries now, and how many it takes along."); number(cx + cw - 114, y, 48, e.n(), 1, 2304, k -> Kit.set(e.id(), k));
             action("x", cx + cw - 20, y, 20, false, "Take it off the list", () -> { Kit.set(e.id(), -1); rebuildWidgets(); });
         }
@@ -800,10 +802,14 @@ public class MenuScreen extends Screen {
         List<String> l = new ArrayList<>(); t.needs.forEach(l::add); t.died.forEach(l::add); if (l.isEmpty()) { label("Nothing needs you.", cx, y + 2, 0xFF7BE0A0); return; }
         label("Needs you, or went wrong", cx, y, 0xFFFFD080); y += 12; int rows = Math.max(1, (y0 + h - 26 - y) / 12); pager(l.size(), rows); for (int n = 0; n < rows && page * rows + n < l.size(); n++) { String x = l.get(page * rows + n); label(font.width(x) > cw ? font.plainSubstrByWidth(x, cw - 8) + "..." : x, cx, y + n * 12, TEXT); if (font.width(x) > cw) hovers.add(new Hover(x, y + n * 12)); }
     }
-    private boolean adding;
+    private boolean adding; private static String wish;
     private void routine() {
         List<Routine.Step> l = new ArrayList<>(Routine.steps());
-        if (adding) { label("What should come next?", cx, y0 + 30, TEXT); for (int i = 0; i < Routine.KINDS.size(); i++) { String k = Routine.KINDS.get(i); action(Routine.name(k), col(i % 2), y0 + 44 + i / 2 * 21, half(), false, null, () -> { l.add(new Routine.Step(k, 30)); Routine.put(l); adding = false; rebuildWidgets(); }); } action("Back", cx, y0 + h - 23, 60, false, null, () -> { adding = false; rebuildWidgets(); }); return; }
+        if (wish != null) { label("What should I do? Type it the way you'd say it in chat.", cx, y0 + 30, TEXT); box = field(cx, y0 + 44, cw - 66, "make 16 torches", wish, x -> wish = x); setInitialFocus(box);
+            Runnable done = () -> { String no = Routine.refuse(wish); if (no != null) { said = no; rebuildWidgets(); return; } l.add(new Routine.Step("do:" + wish.trim(), 30)); Routine.put(l); wish = null; adding = false; said = ""; rebuildWidgets(); }; action("Add", cx + cw - 60, y0 + 44, 60, true, "Puts it at the end of your routine.", done);
+            live(() -> said, cx, y0 + 68, 0xFFFFD080); label("For example:", cx, y0 + 84, DIM); int e = 0; for (String x : new String[]{"make 16 torches", "mine 32 diamonds", "farm ender pearls", "get me 20 pistons", "mine iron and gold", "empty my backpack"}) { action(x, col(e % 2), y0 + 96 + e / 2 * 21, half(), false, "Click to use this one.", () -> { wish = x; rebuildWidgets(); }); e++; }
+            action("Back", cx, y0 + h - 23, 60, false, null, () -> { wish = null; said = ""; rebuildWidgets(); }); return; }
+        if (adding) { label("What should come next?", cx, y0 + 30, TEXT); for (int i = 0; i < Routine.KINDS.size(); i++) { String k = Routine.KINDS.get(i); action(Routine.name(k), col(i % 2), y0 + 44 + i / 2 * 21, half(), false, null, () -> { l.add(new Routine.Step(k, 30)); Routine.put(l); adding = false; rebuildWidgets(); }); } int z = Routine.KINDS.size(); action("Custom...", col(z % 2), y0 + 44 + z / 2 * 21, half(), true, "Type any job yourself, like: make 16 torches.", () -> { wish = ""; said = ""; rebuildWidgets(); }); action("Back", cx, y0 + h - 23, 60, false, null, () -> { adding = false; rebuildWidgets(); }); return; }
         toggle(0, 0, "Start over at the end", "Goes round and round until you stop it.", Fighter.ROUTINE_LOOP);
         action(Routine.running ? "Stop" : "Start", col(1), y0 + 26, half(), !Routine.running, "Goes down the list from the top. Anything that can't start is skipped.", () -> { if (Routine.running) { Routine.end("stopped"); if (Shift.on) Shift.stop("Stopped."); rebuildWidgets(); return; } said = Routine.start(); if (Routine.running) onClose(); else rebuildWidgets(); });
         live(() -> !said.isEmpty() ? said : Routine.running ? "Now: " + Routine.status() : l.isEmpty() ? "Nothing on it yet. Add your first job." : "Top to bottom. Click a job to change the minutes.", cx, y0 + 50, said.isEmpty() ? DIM : 0xFFFFD080);
@@ -918,7 +924,7 @@ public class MenuScreen extends Screen {
     private void build_() {
         var p = minecraft.player;
         if ((Shift.build || Build.until > 0) && Build.print != null && p != null) {
-            label(Build.print.name, cx, y0 + 30, TEXT); live(() -> Build.until > 0 ? "Waiting. Tries again in " + Eta.nice(Math.max(0, Build.until - System.currentTimeMillis()) / 1000.0) : "Now: " + Shift.describe(), cx, y0 + 42, 0xFFFFD080); live(() -> Build.left < 0 ? "" : Build.left + " of " + Build.total + " blocks left   " + Eta.line(), cx, y0 + 54, DIM);
+            label(Build.print.name, cx, y0 + 30, TEXT); live(() -> Build.until > 0 ? "Waiting. Tries again in " + Eta.nice(Math.max(0, Build.until - System.currentTimeMillis()) / 1000.0) : !Build.collecting().isEmpty() ? Build.collecting() : "Now: " + Shift.describe(), cx, y0 + 42, 0xFFFFD080); live(() -> Build.left < 0 ? "" : Build.left + " of " + Build.total + " blocks left   " + Eta.line(), cx, y0 + 54, DIM);
             action("Stop building", cx + cw - 90, y0 + 26, 90, true, "What's built stays. Start the same blueprint at the same spot to go on.", () -> { Fighter.halt(); rebuildWidgets(); });
             if (Build.until > 0) action("Try now", cx + cw - 152, y0 + 26, 58, false, "Doesn't wait any longer.", () -> { Build.until = 1; onClose(); });
             var all = Build.open(); List<Map.Entry<Item, Integer>> l = all.entrySet().stream().sorted(Comparator.comparingInt((Map.Entry<Item, Integer> e) -> { int n = e.getValue(); return n == 0 ? 3 : Craft.stock(e.getKey()) + Craft.bag(p, e.getKey()) >= n ? 2 : Build.without(e.getKey()) ? 0 : 1; }).thenComparing(e -> -e.getValue())).toList();
@@ -938,6 +944,7 @@ public class MenuScreen extends Screen {
         if (gallery) { houses(); return; } action("Houses", cx + cw - 148, y0 + 5, 72, false, "Buildings to choose from, with pictures.", () -> { gallery = true; page = 0; rebuildWidgets(); });
         label("Beta. Put .litematic, .schem or .nbt files in the folder.", cx, y0 + 30, DIM);
         action("Open folder", cx + cw - 72, y0 + 5, 72, false, null, () -> { try { java.nio.file.Files.createDirectories(Build.folder()); } catch (java.io.IOException e) { return; } net.minecraft.Util.getPlatform().openFile(Build.folder().toFile()); });
+        add(new Flat(cx + cw - 130, y0 + h - 23, 130, 18, 2, () -> "Collect first", Fighter.BUILD_FIRST::get, d -> Fighter.put(Fighter.BUILD_FIRST, !Fighter.BUILD_FIRST.get())), "Makes and fetches everything a building needs before the first block. Off: starts with what's there and gets the rest in between.");
         List<java.nio.file.Path> f = Build.files(); if (f.isEmpty()) { label("Nothing in there yet.", cx, y0 + 50, TEXT); return; }
         int rows = rows(46); pager(f.size(), rows * 2);
         for (int i = 0; i < rows * 2 && page * rows * 2 + i < f.size(); i++) { var x = f.get(page * rows * 2 + i); String n = x.getFileName().toString(); action(n, col(i % 2), y0 + 46 + i / 2 * 20, half(), false, null, () -> { chosen = x; page = 0; said = ""; print = Build.read(x); takes = print == null ? Map.of() : Build.needs(print); Build.shown = print; Build.showing = print != null; rebuildWidgets(); }); }

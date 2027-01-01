@@ -15,11 +15,11 @@ import net.minecraft.world.phys.*;
 
 /** Looks after itself away from home: puts down a table, makes what broke, takes the table along, and picks up wood it comes across. */
 final class Road {
-    private enum Step { NONE, TABLE, PLACE, OPEN, CRAFT, BREAK, COLLECT, WOOD }
+    private enum Step { NONE, PACK, TABLE, PLACE, OPEN, CRAFT, BREAK, COLLECT, WOOD }
     private static Step step = Step.NONE; private static BlockPos at; private static int time, rest, woodRest; private static boolean mine; private static BlockPos from; private static int had;
 
     static void reset() { step = Step.NONE; at = null; time = rest = woodRest = 0; mine = false; }
-    static boolean opening() { return step == Step.OPEN || step == Step.CRAFT; }
+    static boolean opening() { return step == Step.PACK && Smith.pack != null || step == Step.OPEN || step == Step.CRAFT; }
     static boolean busy() { return step != Step.NONE; }
     private static void go(Step s) { step = s; time = 0; }
     private static void quit(LocalPlayer p, int wait) { if (p.containerMenu != p.inventoryMenu) p.closeContainer(); boolean wood = step == Step.WOOD; go(Step.NONE); at = null; mine = false; if (wood) woodRest = wait; else rest = wait; Fighter.setPause(false); Shift.again(p); }
@@ -29,9 +29,11 @@ final class Road {
         if (rest > 0) rest--; if (woodRest > 0) woodRest--;
         if (step == Step.NONE) return !Shift.craft && !Shift.build && Fighter.ROAD.get() && !Base.near(p) && (begin(p) || wood(p));
         time++;
-        if (step != Step.WOOD && time > 400) { RunLog.add("Making gear took too long while at " + step); if (mine && step != Step.BREAK && step != Step.COLLECT) { if (p.containerMenu != p.inventoryMenu) p.closeContainer(); go(Step.BREAK); } else quit(p, 6000); return true; }
+        if (step != Step.WOOD && time > 400) { if (step == Step.PACK) { Smith.pack = null; Pack.shut(p); quit(p, 6000); return true; } RunLog.add("Making gear took too long while at " + step); if (mine && step != Step.BREAK && step != Step.COLLECT) { if (p.containerMenu != p.inventoryMenu) p.closeContainer(); go(Step.BREAK); } else quit(p, 6000); return true; }
         switch (step) {
             case TABLE -> { Shift.note = "making a crafting table"; if (time % Lag.gap() == 0 && Smith.table(p)) { if (Gear.count(p, Items.CRAFTING_TABLE) > 0) go(Step.PLACE); else quit(p, 6000); } }
+            case PACK -> { Shift.note = "making gear in my backpack"; if (Smith.pack == null) { var g = Pack.grid(p); if (g == null) return true; if (g.isEmpty()) { quit(p, 20); return true; } Smith.pack = g; return true; }
+                if (p.containerMenu == p.inventoryMenu) { Pack.shut(p); Smith.pack = null; quit(p, 200); return true; } if (time > 6 && time % Lag.gap() == 0 && Smith.craft(p)) { Smith.pack = null; Pack.shut(p); quit(p, 200); } }
             case PLACE -> place(p);
             case OPEN -> open(p);
             case CRAFT -> {
@@ -49,8 +51,8 @@ final class Road {
 
     private static boolean begin(LocalPlayer p) {
         if (rest > 0 || p.tickCount % 20 != 0 || !p.onGround() || p.isInWater() || !Gear.handsFree(p) || Shift.hurting() || Gear.free(p) < 1) return false;
-        if (!Smith.planRoad(p)) { rest = 100; return false; }
-        at = near(p); mine = at == null;
+        if (!Smith.planRoad(p) || !Pack.crafts(p) && near(p) == null && Gear.count(p, Items.CRAFTING_TABLE) == 0 && Pack.kit(p, s -> s.is(Items.CRAFTING_TABLE) || s.is(net.minecraft.tags.ItemTags.LOGS)) > 0) { if (Smith.planRoad(p, true)) { Pack.fetch(); rest = 40; } else rest = 100; return false; }
+        at = near(p); mine = at == null; if (mine && Pack.crafts(p)) { mine = false; BaritoneLink.command("cancel"); go(Step.PACK); return true; }
         if (mine && Gear.count(p, Items.CRAFTING_TABLE) == 0 && Kit.wood(p) < 4) { rest = 1200; RunLog.add("I could make gear here, but I have no crafting table and no wood"); return false; }
         BaritoneLink.command("cancel");
         go(!mine ? Step.OPEN : Gear.count(p, Items.CRAFTING_TABLE) > 0 ? Step.PLACE : Step.TABLE);
@@ -59,7 +61,7 @@ final class Road {
     private static int hoping;
     /** No tools left, but it can make one here in a moment, so there's no need to go home. */
     static boolean soon(LocalPlayer p) {
-        if (!Fighter.ROAD.get() || rest > 100 || hoping > 30 || !Smith.planRoad(p) || near(p) == null && Gear.count(p, Items.CRAFTING_TABLE) == 0 && Kit.wood(p) < 4) { hoping = 0; return false; }
+        if (!Fighter.ROAD.get() || rest > 100 || hoping > 30 || !Smith.planRoad(p, true) || !Pack.crafts(p) && near(p) == null && Gear.count(p, Items.CRAFTING_TABLE) + Pack.kit(p, s -> s.is(Items.CRAFTING_TABLE)) == 0 && Kit.wood(p) < 4) { hoping = 0; return false; }
         hoping++; rest = 0; return true;
     }
     private static boolean clear(LocalPlayer p, Vec3 to, BlockPos want) { var h = p.level().clip(new ClipContext(p.getEyePosition(), to, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, p)); return h.getType() == HitResult.Type.MISS || h.getBlockPos().equals(want); }

@@ -72,7 +72,7 @@ final class Gear {
         for (int i = 0; i < 36; i++) {
             ItemStack s = p.getInventory().getItem(i);
             if (!s.isEmpty() && Craft.due(s.getItem()) > order.getOrDefault(s.getItem(), 0) && !(keep.contains(i) && s.isDamageableItem())) { order.merge(s.getItem(), s.getCount(), Integer::sum); if (!Shift.keeps()) out.add(i); continue; } // the player ordered this
-            if (!s.isEmpty() && Shift.order() && held.merge(s.getItem(), s.getCount(), Integer::sum) <= Shift.mine.getOrDefault(s.getItem(), 0)) continue; // it was in the bag before
+            if (!s.isEmpty() && (Shift.order() || Shift.bringing()) && held.merge(s.getItem(), s.getCount(), Integer::sum) <= Shift.mine.getOrDefault(s.getItem(), 0)) continue; // it was in the bag before
             int k = Kit.amount(s); if (k > 0 && kit.getOrDefault(Kit.key(s), 0) + s.getCount() <= k) { kit.merge(Kit.key(s), s.getCount(), Integer::sum); continue; }
             if (s.isEmpty() || keep.contains(i) || Shift.yard > 0 && Crops.keeps(p, i)) continue;
             if (gear(s)) { out.add(i); continue; } // found on the way: loot like anything else

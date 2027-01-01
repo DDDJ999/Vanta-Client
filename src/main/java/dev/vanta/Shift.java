@@ -234,10 +234,14 @@ final class Shift {
     static void unloadFor(LocalPlayer p) {
         if (!BaritoneLink.job.startsWith("mine") || !Home.set() || Home.chests().isEmpty() || Gear.free(p) > 1 || Home.spot().near(p, 48) || p.containerMenu != p.inventoryMenu) return;
         mark(p); wanted = new HashSet<>(); for (Block b : Gear.blocks(Arrays.asList(BaritoneLink.job.split("\\s+")))) wanted.add(b.asItem());
-        otherJob = BaritoneLink.job; otherTrip = null; danger = false; noTrash = false; trash = 0; hauling = true;
+        otherJob = BaritoneLink.job; otherTrip = null; danger = false; noTrash = bring = false; trash = 0; hauling = true;
         Fighter.say("Your bag is full, so I'm unloading at home and coming back.");
         leave(p, "the bag is full");
     }
+    /** Takes these things home and puts them away. What was in the bag before stays. */
+    static void bring(LocalPlayer p, Map<Item, Integer> things) { boolean l = loot; loot = false; mark(p); loot = l; things.forEach((i, n) -> mine.computeIfPresent(i, (k, v) -> v > n ? v - n : null)); wanted = new HashSet<>(things.keySet()); own.removeAll(things.keySet()); Pack.none = false; escape(p, "you asked", false); hauling = bring = true; noTrash = false; trash = 0; Storage.begin(); }
+    static boolean hauling() { return hauling; }
+    private static boolean bring; static boolean bringing() { return bring && hauling; }
     /** Goes back to the last checkpoint, also after the game was closed. */
     static void resumeLast() { resumeLast(false); }
     static void resumeLast(boolean again) {
@@ -264,7 +268,7 @@ final class Shift {
     private static int pick;
     /** Comes home, unloads and goes back, without any danger. */
     /** Home with everything that's in the backpack */
-    static void dump() { var p = Minecraft.getInstance().player; if (p == null) return; if (!Home.set() || Home.chests().isEmpty()) { Fighter.say("Set home and add a chest first, so I know where to put it."); return; } if (on && state != State.WORK) { Pack.all = true; return; } Pack.none = false; if (on) { Pack.all = true; comeHome(); } else { boolean l = loot; loot = false; mark(p); loot = l; wanted = Set.of(); escape(p, "you asked", false); hauling = true; noTrash = false; trash = 0; Pack.all = true; Storage.begin(); } }
+    static void dump() { var p = Minecraft.getInstance().player; if (p == null) return; if (!Home.set() || Home.chests().isEmpty()) { Fighter.say("Set home and add a chest first, so I know where to put it."); return; } if (on && state != State.WORK) { Pack.all = true; return; } Pack.none = bring = false; if (on) { Pack.all = true; comeHome(); } else { boolean l = loot; loot = false; mark(p); loot = l; wanted = Set.of(); escape(p, "you asked", false); hauling = true; noTrash = false; trash = 0; Pack.all = true; Storage.begin(); } }
     static void comeHome() {
         var p = Minecraft.getInstance().player;
         if (p == null) return;
@@ -590,7 +594,8 @@ final class Shift {
             tossing = true; if (Fighter.TRASH.get() && !noTrash()) { tossing = false; trash = 1; p.connection.sendCommand(Home.clean(Fighter.TRASH_CMD.get())); return false; }
             p.setXRot(10); p.setYRot(p.getYRot() + 180); if (!Gear.dropJunk(p, own, wanted)) { tossing = false; tossedAt = tick; } return false;
         }
-        if (Pack.busy()) { Pack.stash(p, own); return loot; }
+        if (!Road.busy() && !(loot && Loot.open()) && !Fighter.fighting && Pack.kit(p)) { note = "seeing to my kit"; return loot; }
+        if (Pack.busy() && !Road.busy()) { Pack.stash(p, own); return loot; }
         if (Road.tick(p)) return true;
         String need = null;
         if (Gear.free(p) <= (loot ? 1 : 2) && !(loot && Loot.open())) {

@@ -84,7 +84,7 @@ public class LootTest {
             default -> { // the player's own 40 emeralds are in the backpack; 17 more go in and exactly 17 come out
                 if (s == 10) { Fighter.panic(); Pack.reset(); srv.execute(() -> { var q = l.players().get(0).getInventory(); q.clearContent(); q.setItem(12, new ItemStack(Items.EMERALD, 40)); l.players().get(0).setItemSlot(EquipmentSlot.CHEST, new ItemStack(PackTest.item("sophisticatedbackpacks:backpack"))); }); }
                 if (s > 40 && s < 200 && !in) in = !Pack.stash(p, Set.of());
-                if (s == 200) { check(in && p.getInventory().countItem(Items.EMERALD) == 0, "40 emeralds are in the backpack"); Pack.reset(); in = false; srv.execute(() -> { var q = l.players().get(0).getInventory(); q.setItem(12, new ItemStack(Items.EMERALD, 17)); }); }
+                if (s == 200) { check(in && p.getInventory().countItem(Items.EMERALD) == 0, "40 emeralds are in the backpack"); Pack.reset(); Pack.wipe(); in = false; srv.execute(() -> { var q = l.players().get(0).getInventory(); q.setItem(12, new ItemStack(Items.EMERALD, 17)); }); }
                 if (s > 220 && s < 400 && !in) in = !Pack.stash(p, Set.of());
                 if (s == 400) { check(Pack.held(Items.EMERALD) == 17, "17 more went in: " + Pack.held(Items.EMERALD)); in = false; }
                 if (s > 410 && s < 700 && !in) in = !Pack.unload(p);

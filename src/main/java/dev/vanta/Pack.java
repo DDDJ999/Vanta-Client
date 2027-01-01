@@ -34,19 +34,21 @@ final class Pack {
     private static java.nio.file.Path file() { var p = net.minecraft.client.Minecraft.getInstance().player; return p == null ? null : Report.folder().resolve("backpack-" + p.getGameProfile().getName() + "-" + Where.key() + ".txt"); }
     /** What it put in is written down: after a crash or a lost connection it still has to come out again. */
     static void save() {
-        var p = net.minecraft.client.Minecraft.getInstance().player; if (p == null) return; StringBuilder b = new StringBuilder(); ours.forEach((k, n) -> { try { ItemStack s = new ItemStack(k.item); s.applyComponents(k.tag); b.append(n).append(' ').append(s.save(p.registryAccess())).append('\n'); } catch (RuntimeException e) { /* can't be written down */ } });
+        var p = net.minecraft.client.Minecraft.getInstance().player; if (p == null) return; StringBuilder b = new StringBuilder(); ours.forEach((k, n) -> { try { ItemStack s = new ItemStack(k.item); s.applyComponents(k.tag); b.append(n).append(' ').append(s.save(p.registryAccess())).append('\n'); } catch (RuntimeException e) { /* can't be written down */ } }); kit.forEach((k, n) -> { try { ItemStack s = new ItemStack(k.item); s.applyComponents(k.tag); b.append(-n).append(' ').append(s.save(p.registryAccess())).append('\n'); } catch (RuntimeException e) { /* can't be written down */ } });
         if (b.toString().equals(saved)) return; saved = b.toString(); try { java.nio.file.Files.createDirectories(file().getParent()); java.nio.file.Files.writeString(file(), saved); } catch (java.io.IOException e) { /* then only in memory */ }
     }
     private static void load() {
-        var p = net.minecraft.client.Minecraft.getInstance().player; if (p == null || (p.getGameProfile().getName() + Where.key()).equals(savedFor)) return; savedFor = p.getGameProfile().getName() + Where.key(); ours.clear();
-        try { saved = java.nio.file.Files.exists(file()) ? java.nio.file.Files.readString(file()) : ""; for (String l : saved.split("\n")) try { int at = l.indexOf(' '); if (at < 1) continue; ItemStack s = ItemStack.parseOptional(p.registryAccess(), net.minecraft.nbt.TagParser.parseTag(l.substring(at + 1))); if (!s.isEmpty()) ours.merge(Key.of(s), Integer.parseInt(l.substring(0, at)), Integer::sum); } catch (com.mojang.brigadier.exceptions.CommandSyntaxException | RuntimeException e) { /* one odd line */ } } catch (java.io.IOException e) { saved = ""; }
+        var p = net.minecraft.client.Minecraft.getInstance().player; if (p == null || (p.getGameProfile().getName() + Where.key()).equals(savedFor)) return; savedFor = p.getGameProfile().getName() + Where.key(); ours.clear(); kit.clear();
+        try { saved = java.nio.file.Files.exists(file()) ? java.nio.file.Files.readString(file()) : ""; for (String l : saved.split("\n")) try { int at = l.indexOf(' '); if (at < 1) continue; ItemStack s = ItemStack.parseOptional(p.registryAccess(), net.minecraft.nbt.TagParser.parseTag(l.substring(at + 1))); int n = Integer.parseInt(l.substring(0, at)); if (!s.isEmpty()) (n < 0 ? kit : ours).merge(Key.of(s), Math.abs(n), Integer::sum); } catch (com.mojang.brigadier.exceptions.CommandSyntaxException | RuntimeException e) { /* one odd line */ } } catch (java.io.IOException e) { saved = ""; }
         if (!ours.isEmpty()) RunLog.add("There's still loot of mine in the backpack: " + ours.values().stream().mapToInt(i -> i).sum() + " items");
     }
     static void forget() { savedFor = ""; }
+    /** For tests: as if everything in there were the player's own */
+    static void wipe() { ours.clear(); kit.clear(); save(); }
     private static boolean storage(Slot x) { String c = x.getClass().getName().toLowerCase(Locale.ROOT); return !(c.contains("upgrade") || c.contains("craft") || c.contains("result") || c.contains("filter")); }
 
-    static void reset() { load(); clicks.clear(); skip.clear(); tries = 0; last = null; none = full = asked = false; stashed = 0; wait = 0; }
-    static void abort() { asked = false; wait = 0; clicks.clear(); last = null; }
+    static void reset() { load(); clicks.clear(); skip.clear(); tries = 0; last = null; none = full = asked = out = false; mode = kitRest = 0; wornAt = craftAt = -1000; noGrid = false; stashed = 0; wait = 0; }
+    static void abort() { mode = 0; out = false; asked = false; wait = 0; clicks.clear(); last = null; }
     static boolean busy() { return asked; }
     static int held(Item i) { int n = 0; for (var e : ours.entrySet()) if (e.getKey().item == i) n += e.getValue(); return n; }
     static boolean holding() { load(); return !none && (all || !ours.isEmpty()); }
@@ -72,6 +74,51 @@ final class Pack {
         return false;
     }
     private static void close(LocalPlayer p) { asked = false; if (p.containerMenu != p.inventoryMenu) p.closeContainer(); }
+
+    // ---------------------------------------------------------------- the road kit, which lives in there
+
+    /** Kit it put into the backpack. It stays there, also at home, until it's needed. */
+    private static final Map<Key, Integer> kit = new LinkedHashMap<>(); private static int mode, kitRest, wornAt = -1000; private static boolean has, out;
+    /** One of these backpacks is on the back or in the bag */
+    static boolean carries(LocalPlayer p) { if (Math.abs(p.tickCount - wornAt) >= 60) { wornAt = p.tickCount; has = false; if (net.neoforged.fml.ModList.get().isLoaded("sophisticatedbackpacks")) { List<ItemStack> l = new ArrayList<>(p.getInventory().items); l.addAll(p.getInventory().armor); l.add(p.getOffhandItem()); l.addAll(Extras.worn(p, "back")); for (ItemStack s : l) has |= !s.isEmpty() && BuiltInRegistries.ITEM.getKey(s.getItem()).getNamespace().equals("sophisticatedbackpacks") && BuiltInRegistries.ITEM.getKey(s.getItem()).getPath().endsWith("backpack"); } } return has; }
+    static int kit(LocalPlayer p, java.util.function.Predicate<ItemStack> f) { load(); if (kit.isEmpty() || !carries(p)) return 0; int n = 0; for (var e : kit.entrySet()) if (f.test(new ItemStack(e.getKey().item))) n += e.getValue(); return n; }
+    /** What's needed the moment something happens stays in the bag: food, totems, torches, blocks and whatever can be worn or swung. One stack of it, the rest can go. */
+    private static boolean handy(ItemStack s) { return s.isDamageableItem() || s.has(net.minecraft.core.component.DataComponents.FOOD) || s.getItem() instanceof BlockItem && !s.is(net.minecraft.world.item.Items.CRAFTING_TABLE) && !s.is(net.minecraft.tags.ItemTags.LOGS) || s.getMaxStackSize() == 1 || s.getItem() instanceof ArrowItem || s.is(Items.ENDER_PEARL) || s.is(Items.WIND_CHARGE) || s.is(Items.TOTEM_OF_UNDYING) || s.is(Items.EXPERIENCE_BOTTLE); }
+    /** A slot of the bag that holds kit for the backpack, or -1 */
+    private static int spareKit(LocalPlayer p) {
+        Map<Object, Integer> first = new HashMap<>(); for (int i = 0; i < 36; i++) { ItemStack s = p.getInventory().getItem(i); int k = Kit.amount(s); if (k <= 0 || skip.contains(Key.of(s))) continue; boolean h = handy(s); if (h && (s.isDamageableItem() || s.getMaxStackSize() == 1 || first.merge(Kit.key(s), 1, Integer::sum) == 1)) continue; if (i < 9 && h) continue;
+            Object e = Kit.key(s); if (kit(p, x -> e.equals(Kit.key(x))) + s.getCount() <= k) return i; } return -1;
+    }
+    /** Handy kit the bag has run out of while there's more in the backpack */
+    private static boolean low(LocalPlayer p) { for (var e : kit.entrySet()) { ItemStack s = new ItemStack(e.getKey().item); if (handy(s) && count(p, e.getKey()) == 0) return true; } return false; }
+    /** Everything out: it's about to make something with it */
+    static void fetch() { out = true; kitRest = 0; }
+    static boolean fetching() { return out || mode == 2; }
+    /** Keeps the kit in the backpack and brings it out when it's needed. True while it's at it. */
+    static boolean kit(LocalPlayer p) {
+        if (mode == 0) { if (kitRest > 0 && !out) { kitRest--; return false; } if (none || asked || !Fighter.KIT_PACK.get() || !Fighter.KIT.get() || !Fighter.BACKPACK.get() || Shift.craft || !carries(p)) { out = false; return false; } load(); if (!Gear.handsFree(p)) return false; kitRest = 60;
+            mode = (out || low(p)) && !kit.isEmpty() && Gear.free(p) > 1 ? 2 : !out && spareKit(p) >= 0 ? 1 : 0; if (mode == 0) { out = false; return false; } skip.clear(); last = null; }
+        if (!opened(p)) { if (none) { mode = 0; out = false; } return !none; } if (++step % Lag.gap() != 0) return true;
+        if (step <= 2 * Lag.gap()) for (var e : List.copyOf(kit.entrySet())) { int n = 0; for (Slot x : p.containerMenu.slots) if (x.container != p.getInventory() && storage(x) && e.getKey().is(x.getItem())) n += x.getItem().getCount(); if (n < e.getValue()) { if (n == 0) kit.remove(e.getKey()); else kit.put(e.getKey(), n); save(); } } // taken out by hand
+        if (last != null) { int n = count(p, last) - was; if (n == 0) skip.add(last); else { int now = kit.getOrDefault(last, 0) - n; if (now > 0) kit.put(last, now); else kit.remove(last); save(); moved += Math.abs(n); } last = null; }
+        if (mode == 1) { int i = spareKit(p); if (i >= 0) for (Slot x : p.containerMenu.slots) if (x.container == p.getInventory() && x.getContainerSlot() == i) { last = Key.of(x.getItem()); was = count(p, last); Gear.click(p, p.containerMenu, x.index, 0, ClickType.QUICK_MOVE); return true; } }
+        else if (Gear.free(p) > 1) for (Slot x : p.containerMenu.slots) { ItemStack s = x.getItem(); if (s.isEmpty() || x.container == p.getInventory() || !storage(x) || !kit.containsKey(Key.of(s)) || skip.contains(Key.of(s)) || !x.mayPickup(p) || !out && (!handy(s) || count(p, Key.of(s)) > 0)) continue; last = Key.of(s); was = count(p, last); Gear.click(p, p.containerMenu, x.index, 0, ClickType.QUICK_MOVE); return true; }
+        if (done++ < 3) return true; RunLog.add(mode == 1 ? "Kit is in the backpack" : "Took kit out of the backpack"); kitRest = mode == 1 ? 200 : 600; mode = 0; out = false; skip.clear(); close(p); return false;
+    }
+
+    // ---------------------------------------------------------------- the crafting upgrade: a crafting table it always has along
+
+    private static int craftAt = -1000; private static boolean crafts, noGrid;
+    private static boolean crafting(ItemStack s) { if (s.isEmpty() || !BuiltInRegistries.ITEM.getKey(s.getItem()).getNamespace().equals("sophisticatedbackpacks")) return false; for (var c : s.getComponents()) if (String.valueOf(c.value()).contains("sophisticatedbackpacks:crafting_upgrade")) return true; return false; }
+    static boolean crafts(LocalPlayer p) { if (Math.abs(p.tickCount - craftAt) >= 60) { craftAt = p.tickCount; crafts = false; if (Fighter.BACKPACK.get() && !noGrid && carries(p)) { List<ItemStack> l = new ArrayList<>(p.getInventory().items); l.addAll(p.getInventory().armor); l.addAll(Extras.worn(p, "back")); for (ItemStack s : l) crafts |= crafting(s); } } return crafts && !none; }
+    /** Opens the backpack for crafting. The result first, then the nine squares. Null while it opens, empty when it can't. */
+    static List<Slot> grid(LocalPlayer p) {
+        if (!opened(p)) return none ? List.of() : null;
+        try { var m = p.containerMenu; for (Object c : ((Map<?, ?>) m.getClass().getMethod("getUpgradeContainers").invoke(m)).values()) if (c.getClass().getSimpleName().equals("CraftingUpgradeContainer")) { List<?> l = (List<?>) c.getClass().getMethod("getSlots").invoke(c); if (l.size() < 10) continue; List<Slot> out = new ArrayList<>(); out.add((Slot) l.get(l.size() - 1)); for (int i = 0; i < 9; i++) out.add((Slot) l.get(i)); return out; } }
+        catch (ReflectiveOperationException | ClassCastException e) { RunLog.add("Couldn't use the crafting upgrade: " + e); }
+        noGrid = true; crafts = false; close(p); return List.of();
+    }
+    static void shut(LocalPlayer p) { close(p); }
 
     /** Moves spare things from the bag into the backpack. True while it's at it. */
     static boolean stash(LocalPlayer p, Set<Item> own) {
@@ -138,7 +185,7 @@ final class Pack {
             return true;
         }
         if (done++ < 3) return true;
-        if (Gear.free(p) > 1) { ours.clear(); all = false; save(); } // whatever isn't there any more was taken out by someone else
+        if (Gear.free(p) > 1) { ours.clear(); if (all) kit.clear(); all = false; save(); } // whatever isn't there any more was taken out by someone else
         full = false; skip.clear(); close(p);
         return false;
     }

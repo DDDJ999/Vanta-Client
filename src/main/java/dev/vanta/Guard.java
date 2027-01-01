@@ -59,6 +59,24 @@ final class Guard {
         if (todo.isEmpty()) done(p);
         return true;
     }
+    // ---------------------------------------------------------------- a shelter for when nobody's at the keyboard
+
+    private static boolean hiding; private static long hidAt; static int shelters;
+    private static List<BlockPos> around(BlockPos f) { List<BlockPos> l = new ArrayList<>(); for (Direction d : Direction.Plane.HORIZONTAL) { l.add(f.relative(d)); l.add(f.relative(d).above()); } l.add(f.above(2)); l.add(f.below()); return l; }
+    /** Blocks on every side, over the head and under the feet */
+    static boolean closed(LocalPlayer p) { for (BlockPos b : around(p.blockPosition())) if (p.level().getBlockState(b).getCollisionShape(p.level(), b).isEmpty()) return false; return true; }
+    static boolean hiding() { return hiding; }
+    static void unhide() { hiding = false; }
+    /** Too many at once, or hurt: blocks go up all around. True while it's putting them there. */
+    static boolean shelter(LocalPlayer p) {
+        List<LivingEntity> l = near(p, 9); boolean hurt = p.getHealth() < p.getMaxHealth() * 0.6f; long now = System.currentTimeMillis();
+        if (!hiding) { if (l.size() < 3 && !(hurt && !l.isEmpty())) return false; if (now - hidAt < 4000 || Base.held()) return false; stock(p); if (blocks(p) < 3) return false; hiding = true; hidAt = now; shelters++; RunLog.add("Taking cover from " + l.size() + " mobs, " + (int) p.getHealth() + " health"); }
+        if (l.isEmpty() && !hurt && now - hidAt > 3000) { hiding = false; hidAt = now; return false; }
+        if (closed(p)) return false; if (!p.onGround() || !Gear.handsFree(p)) return false; stock(p); int s = slot(p); if (s < 0) { hiding = false; hidAt = now + 20_000; return false; }
+        BlockPos best = null; double top = 1e9; for (BlockPos b : around(p.blockPosition())) { if (!p.level().getBlockState(b).canBeReplaced() || !p.level().getEntitiesOfClass(LivingEntity.class, new AABB(b)).isEmpty() || against(p, b) == null) continue; double d = 9; for (LivingEntity e : l) d = Math.min(d, e.position().distanceTo(Vec3.atBottomCenterOf(b))); if (b.getY() > p.getBlockY() + 1) d += 1; if (d < top) { top = d; best = b; } }
+        if (best == null) return false; // something stands in the gap: that one has to go first
+        if (p.tickCount % 2 != 0) return true; if (p.getInventory().selected != s) { p.getInventory().selected = s; return true; } put(p, best); return true;
+    }
     static boolean DEBUG; private static int snapRest; private static float hp; static int snaps;
     /** Something was shot at the player: blocks go up on that side at once. True on the tick it does. */
     static boolean snap(LocalPlayer p) {

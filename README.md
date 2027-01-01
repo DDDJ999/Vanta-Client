@@ -8,7 +8,7 @@ Vanta plays on while you're away: it mines with Baritone, fights, eats, crafts, 
 
 | | |
 |---|---|
-| Version | 4.0.2.9 |
+| Version | 4.0.2.10 |
 | Minecraft | 1.21.1 |
 | Loader | NeoForge 21.1.100 or newer |
 | Java | 21 |
@@ -19,7 +19,19 @@ It's client-only, so the server doesn't need it. JourneyMap, JEI, FTB Ultimine, 
 
 ## Status
 
-In development. 4.0.2.9 passed most of its tests in a small test game and hasn't been played in the full modpack yet.
+In development. 4.0.2.10 passed its tests in a small test game (looting with Lootr could not be tested there) and hasn't been played in the full modpack yet.
+
+New in 4.0.2.10:
+
+- It looks into every chest at home before it goes out to scoop lava or water, also into barrels from other mods.
+- Lava is found at any depth, also from a base high up in the sky. It remembers the lava it comes past while mining.
+- **Custom jobs** in the daily routine: type them the way you'd say them in chat.
+- **Fighting players** (only on servers you marked as your own) follows how good players do it: full hits, letting go of W, stepping back out of reach, opening shields with an axe, blocking between hits, and the mace from above with a wind charge.
+- **Protect me** puts your armor and shield on, builds a shelter of blocks around you against a crowd and clears it away afterwards.
+- **Quest rewards** (FTB Quests): `vanta claim my quests`, or as a step of the daily routine. Where there's a choice it takes the most valuable thing.
+- **Collect first**: a building only starts once everything it needs is there, and is checked against the plan at the end.
+- **Kit in the backpack**: spare materials wait in the Sophisticated Backpack. With a crafting upgrade in it, gear is made right in there, without a table.
+- `vanta log` opens the log and `vanta report` saves a report.
 
 New in 4.0.2.9:
 

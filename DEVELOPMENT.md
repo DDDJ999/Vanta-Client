@@ -43,6 +43,18 @@ Classes ending in `Test` play through a job in a real game. They're left out of 
 
 Work on a branch of your own and open a pull request into `main`.
 
+## New in 4.0.2.10
+
+- `Craft.enough()` decides when it has seen enough chests. It plans with `noScoop`, because a recipe that's always possible (scooping) would end the search after the first chest.
+- `Scoop`: `watch()` remembers pools in `vanta/lava-<server>.txt`, and with permission to teleport the depth doesn't count.
+- `Routine`: a step may be `do:<text>=<minutes>`, which goes through `Talk.hear`. The lists such a job changes are put back afterwards.
+- `DuelTech`: the fighting itself. Other players glide three ticks behind on screen, so it aims at `lerpTarget` plus one step. Changing weapons empties the charge, so it holds on to one. `PvpTest` phase 20 lets it spar with a partner that fights back and prints damage given and taken (`-Dvanta.phase=20`, `-Dvanta.round=N` starts at a round).
+- `Guard.shelter()` and `Trip.stay()`: protecting. It doesn't walk back to its spot while there's still a fight.
+- `Quests`: FTB Quests through reflection. `value()` has its own numbers for rare things, `Craft.cost()` only knows how hard something is to dig.
+- `Build.home()`: with `BUILD_FIRST` the whole plan is counted and ordered before the first load (`collected`). `checked()` compares every block at the end.
+- `Pack.kit()` keeps the kit in the backpack, `Pack.grid()` gives the squares of its crafting upgrade to `Smith`.
+- `tools/quests` is a small quest book for the test (`game.sh making`, phase 15).
+
 ## New in 4.0.2.9
 
 - `Move.java`: a small state machine that runs as `Shift.yard == 3`. Of a double chest it empties and takes one half at a time. What's still to fetch is kept in the config (`moving`), so it can go on after a restart.

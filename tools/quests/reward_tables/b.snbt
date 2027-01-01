@@ -1,0 +1,1 @@
+{ id: "1000000000000022", order_index: 1, loot_size: 1, rewards: [ { item: { count: 1, id: "minecraft:emerald" }, count: 3 } ], title: "Luck" }
