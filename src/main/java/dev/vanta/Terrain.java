@@ -114,10 +114,14 @@ final class Terrain {
     static boolean lend(String name, Object to) {
         try {
             Object all = Class.forName("baritone.api.BaritoneAPI").getMethod("getSettings").invoke(null), setting = all.getClass().getField(name).get(all); Field v = setting.getClass().getField("value");
-            Object was = v.get(setting); if (was.equals(to)) return true;
-            before.merge(name, new Object[]{was, to}, (a, b) -> new Object[]{a[1].equals(was) ? a[0] : was, to}); v.set(setting, to); return true;
+            Object was = v.get(setting); if (was.equals(to)) return true; Boolean own = Base.real(name); if (own != null && !before.containsKey(name)) was = own; // switched off for the base: that's not the player's own setting
+            Object old = was; before.merge(name, new Object[]{was, to}, (a, b) -> new Object[]{a[1].equals(old) ? a[0] : old, to}); v.set(setting, to); return true;
         } catch (Throwable t) { return false; }
     }
+    /** What it was before Vanta lent it, or null */
+    static Boolean lent(String name) { Object[] o = before.get(name); return o != null && o[0] instanceof Boolean b && o[1].equals(flag(name)) ? b : null; }
+    /** Puts these back already, in the middle of a shift */
+    static void giveBack(String... names) { for (String n : names) { Object[] o = before.remove(n); if (o == null) continue; try { Object all = Class.forName("baritone.api.BaritoneAPI").getMethod("getSettings").invoke(null), s = all.getClass().getField(n).get(all); Field v = s.getClass().getField("value"); if (o[1].equals(v.get(s))) v.set(s, o[0]); } catch (Throwable ignored) { } } }
     /** Puts back what was lent, except where the player changed it meanwhile. */
     static void giveBack() {
         if (before.isEmpty()) return;

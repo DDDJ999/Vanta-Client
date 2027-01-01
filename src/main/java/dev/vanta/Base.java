@@ -75,12 +75,14 @@ final class Base {
     private static void apply(LocalPlayer p, boolean busy) {
         boolean now = want || busy && p != null && near(p); // nothing running: the player gets their own settings back
         for (String s : new String[]{"allowBreak", "allowPlace"}) {
-            if (now) { Boolean v = Terrain.flag(s); if (!held) was.put(s, v == null || v); if (v == null ? !held : v) if (!Terrain.setValue(s, false)) BaritoneLink.command("set " + s + " false"); }
+            if (now) { Boolean v = Terrain.flag(s), own = Terrain.lent(s); if (!held) was.put(s, own != null ? own : v == null || v); if (v == null ? !held : v) if (!Terrain.setValue(s, false)) BaritoneLink.command("set " + s + " false"); }
             else if (held) { boolean back = was.getOrDefault(s, true); if (!Terrain.setValue(s, back)) BaritoneLink.command("set " + s + " " + back); }
         }
         held = now;
     }
     static boolean held() { return held; }
+    /** The player's own setting while the base keeps it off, otherwise null */
+    static Boolean real(String s) { return held ? was.get(s) : null; }
     static void tick(LocalPlayer p) {
         tick++; if (tick % 100 == 0) fine.values().removeIf(t -> t < tick);
         if (!BaritoneLink.installed()) return;

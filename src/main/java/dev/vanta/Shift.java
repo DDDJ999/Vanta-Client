@@ -341,6 +341,7 @@ final class Shift {
         List<Block> can = Gear.mineable(p, Gear.blocks(list()));
         if (can.isEmpty()) return false;
         if (on && Base.near(p)) { leaveBase(p); return true; }
+        if (on && !Base.held() && Boolean.FALSE.equals(Terrain.flag("allowBreak"))) { RunLog.add("Baritone wasn't allowed to break blocks, switched that on"); Terrain.lend("allowBreak", true); }
         List<Block> rest = can.stream().filter(b -> !Mix.skipped(b)).toList(); if (!rest.isEmpty()) can = rest;
         int all = can.size(); if (quest != null) can = Mix.woods(p, can); fewer = can.size() < all;
         Dig.protect(p);
@@ -449,7 +450,7 @@ final class Shift {
         leave(p, because);
     }
     private static void leave(LocalPlayer p, String because) {
-        why = because;
+        why = because; if (build) Terrain.giveBack("allowBreak", "allowPlace", "buildInLayers", "buildIgnoreDirection", "buildIgnoreExisting", "maxFallHeightNoWater"); // on the way for more it has to be able to dig again
         if (state == State.WORK && (!build || craft)) work = Home.Spot.of(p);
         Waypoints.save("Vanta work spot", work, 0x40C0FF);
         if (on && !craft) Fighter.put(Fighter.CHECKPOINT, work.write());
