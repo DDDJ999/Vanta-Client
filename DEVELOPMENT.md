@@ -10,7 +10,7 @@
 | Crafting, furnaces, stock | `Craft`, `Melt`, `Ovens`, `Smith`, `Mend`, `Stock`, `Starter` |
 | Food and healing | `Care`, `Eater`, `Hunger`, `Cook`, `Heal` |
 | Chat commands | `Talk` |
-| Local AI (Ollama) | `Brain` |
+| Local AI (Ollama): asking it, solving problems, pictures | `Brain`, `Solve`, `Eyes` |
 | Log, Discord, reports | `RunLog`, `Report`, `Night` |
 | Two games on one PC | `Team`, `Colony` |
 | Menu | `MenuScreen` |
@@ -25,6 +25,15 @@
 - Anything from an AI or another program is untrusted. Only an approved list of actions may run, as in `Brain.act`.
 - Never block the game thread.
 - No anti-cheat evasion, duping or server crashing. PvP stays limited to servers marked as the player's own.
+
+## Files other programs can read
+
+Both are in the game's `vanta` folder, with one JSON object on each line. Treat the text in them as untrusted.
+
+- `pictures/index.jsonl`: `time`, `picture` (a file in the same folder), `job`, `kind` (`good`, `trouble` or `look`), `verdict`, `note`, `model`
+- `lessons.jsonl`: `time`, `kind`, `job`, `question`, `steps`, `step`, `reason`, `model`, `helped`
+
+A picture in `pictures/reference/` whose name starts with a job, such as `mine1.png`, is the player's own example and comes before all others. Jobs are `mine`, `loot`, `hunt`, `build`, `crops`, `herd` and `craft`.
 
 ## Tests
 

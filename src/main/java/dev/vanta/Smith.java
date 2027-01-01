@@ -39,7 +39,7 @@ final class Smith {
     static void reset() { begin(); cant.clear(); }
     static boolean wanted() { return !Craft.handing() && Pots.shopping == null && !Shift.craft && !Shift.build && Fighter.SMITH.get() && Fighter.GEAR.get(); }
 
-    private static int kind(ItemStack s) { return s.is(Items.DIAMOND) ? 0 : s.is(Items.IRON_INGOT) ? 1 : s.is(Items.STICK) ? 2 : s.is(ItemTags.PLANKS) ? 3 : s.is(ItemTags.LOGS) ? 4 : s.is(Items.COBBLESTONE) ? 5 : -1; }
+    private static int kind(ItemStack s) { return s.is(Items.DIAMOND) ? 0 : s.is(Items.IRON_INGOT) ? 1 : s.is(Items.STICK) ? 2 : s.is(ItemTags.PLANKS) ? 3 : s.is(ItemTags.LOGS) ? 4 : s.is(ItemTags.STONE_TOOL_MATERIALS) ? 5 : -1; }
     /** Notes what's in the chest that's open now. */
     static void look(LocalPlayer p, BlockPos at) {
         int[] n = new int[6];

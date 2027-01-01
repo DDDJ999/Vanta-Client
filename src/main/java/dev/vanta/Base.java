@@ -8,6 +8,7 @@ import java.util.concurrent.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.phys.*;
@@ -107,6 +108,18 @@ final class Base {
 
     static int tries; private static long triedAt;
     /** Somewhere outside to walk to before digging, another side on every try and further off each time it's drawn back. */
+    /** The closest of these blocks outside the base, in the land that's loaded. So it leaves on the right side, and the way there doesn't lead back in. */
+    static BlockPos goal(LocalPlayer p, Set<Block> want) {
+        if (want.isEmpty()) return null; Level l = p.level(); ChunkPos c = p.chunkPosition(); BlockPos best = null; double near = 96 * 96; int looked = 0;
+        for (int r = 0; r <= 6; r++) { if (best != null && near < Math.pow((r - 1) * 16, 2)) break; for (int x = -r; x <= r; x++) for (int z = -r; z <= r; z++) { if (Math.max(Math.abs(x), Math.abs(z)) != r) continue; var k = l.getChunk(c.x + x, c.z + z, net.minecraft.world.level.chunk.status.ChunkStatus.FULL, false); if (k == null) continue;
+            for (int i = 0; i < k.getSections().length; i++) { var s = k.getSections()[i]; if (s.hasOnlyAir() || !s.getStates().maybeHas(b -> want.contains(b.getBlock())) || ++looked > 200) continue; int y0 = net.minecraft.core.SectionPos.sectionToBlockCoord(k.getSectionYFromSectionIndex(i)), x0 = k.getPos().getMinBlockX(), z0 = k.getPos().getMinBlockZ();
+                for (int n = 0; n < 4096; n++) { int a = n & 15, b = n >> 4 & 15, y = n >> 8; if (!want.contains(s.getBlockState(a, y, b).getBlock())) continue; double d = Math.pow(x0 + a - p.getX(), 2) + Math.pow(z0 + b - p.getZ(), 2); if (d >= near) continue; BlockPos q = new BlockPos(x0 + a, y0 + y, z0 + b); if (!inside(l, q, 7)) { near = d; best = q; } } } } }
+        return best;
+    }
+    /** The way out that ends closest to this spot */
+    static BlockPos toward(LocalPlayer p, BlockPos to) {
+        double x = to.getX() - p.getX(), z = to.getZ() - p.getZ(), d = Math.max(1, Math.hypot(x, z)); for (double r = 4; r < d; r += 2) { BlockPos q = BlockPos.containing(p.getX() + x / d * r, p.getY(), p.getZ() + z / d * r); if (!inside(p.level(), q, 7)) return BlockPos.containing(p.getX() + x / d * Math.min(d, r + 6), p.getY(), p.getZ() + z / d * Math.min(d, r + 6)); } return to;
+    }
     static BlockPos out(LocalPlayer p, Home.Spot toward) {
         if (System.currentTimeMillis() - triedAt > 300_000) tries = 0; triedAt = System.currentTimeMillis();
         String d = p.level().dimension().location().toString(); int n = tries++, far = 14 + 40 * (n / 4); List<BlockPos> l = new ArrayList<>();

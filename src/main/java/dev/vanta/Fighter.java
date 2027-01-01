@@ -32,9 +32,9 @@ final class Fighter {
     static final ModConfigSpec SPEC;
     static final ModConfigSpec.EnumValue<Mode> MODE;
     static final ModConfigSpec.EnumValue<Guard.Spawners> SPAWNERS;
-    static final ModConfigSpec.IntValue STOP_HEALTH, LOGOUT_HEALTH, FLEE_HEALTH, BOSS_HEALTH, MAX_HOPS, RADIUS, GOAL, HOURS, DEATHS, LOOT_RANGE, HUNT_GOAL, SMITH_KEEP, POT_COUNT, APART, AWAY, KEEP_LEVELS, BASE_SIZE;
+    static final ModConfigSpec.IntValue STOP_HEALTH, LOGOUT_HEALTH, FLEE_HEALTH, BOSS_HEALTH, MAX_HOPS, LOOK, RADIUS, GOAL, HOURS, DEATHS, LOOT_RANGE, HUNT_GOAL, SMITH_KEEP, POT_COUNT, APART, AWAY, KEEP_LEVELS, BASE_SIZE;
     static final ModConfigSpec.ConfigValue<String> AI_URL, AI_MODEL;
-    static final ModConfigSpec.BooleanValue AI, COLONY, ROUTINE_LOOP, CARRY_ON, CLEAN_AUTO, STOCK, COOKED, SWIM, INFUSE, STONES, EAT, TOTEM, ESCAPE, JUNK, NEARBY, BRIGHT, PARKOUR, DANGER, UNSTICK, BLOCKS, LOGOUT, ARRIVE_LOGOUT, HUD, RECONNECT, TRASH, LOOT_ANY, BACKPACK, UNLOAD, GEAR, SMITH, KIT, ROAD, POTS, AURA, WALL, RANGED, STAY, EVEN, GRAB, TEAM, SHARE_LOOT, FETCH, SELF, SLEEP, RTP, FINDER, FIND_MARK, MAP_HOME, MAP_WORK, MAP_DANGER, MAP_SPAWNER, MAP_LATER, MAP_DIED, ULTIMINE, CLOUD, WEAR, FLY, MELT, PROTECT, DOORS;
+    static final ModConfigSpec.BooleanValue AI, AI_SOLVE, COLONY, ROUTINE_LOOP, CARRY_ON, CLEAN_AUTO, STOCK, COOKED, SWIM, INFUSE, STONES, EAT, TOTEM, ESCAPE, JUNK, NEARBY, BRIGHT, PARKOUR, DANGER, UNSTICK, BLOCKS, LOGOUT, ARRIVE_LOGOUT, HUD, RECONNECT, TRASH, LOOT_ANY, BACKPACK, UNLOAD, GEAR, SMITH, KIT, ROAD, POTS, AURA, WALL, RANGED, STAY, EVEN, GRAB, TEAM, SHARE_LOOT, FETCH, SELF, SLEEP, RTP, FINDER, FIND_MARK, MAP_HOME, MAP_WORK, MAP_DANGER, MAP_SPAWNER, MAP_LATER, MAP_DIED, ULTIMINE, CLOUD, WEAR, FLY, MELT, PROTECT, DOORS;
     static final ModConfigSpec.EnumValue<Hunger.Keep> KEEP_INV;
     static final ModConfigSpec.ConfigValue<List<? extends String>> ALWAYS, NEVER, MINE, CHESTS, KEEP, TOSS, BRING, HUNT, PREY, KIT_LIST, STOCK_LIST, CLEAN_LIST, ROUTINE;
     static final ModConfigSpec.ConfigValue<String> HOME_POS, HOME_CMD, BACK_CMD, CHECKPOINT, TRASH_CMD, WEBHOOK, BIN, KIT_BOX, HOME_ON, POT_SOIL, POT_PLANT;
@@ -134,6 +134,8 @@ final class Fighter {
         STOCK_LIST = b.comment("What to keep in stock, as item=amount").defineListAllowEmpty(List.of("stockItems"), List::of, o -> o instanceof String);
         COOKED = b.comment("Farming: meat should end up cooked, with Fire Aspect, flint and steel or the furnace at home").define("farmCooked", false);
         AI = b.comment("Ask your own local AI (Ollama) what you mean when plain words in chat aren't enough. Nothing goes to the internet").define("localAi", true);
+        AI_SOLVE = b.comment("When stuck or about to give up, ask your own local AI which step to try next. It can only pick from a list").define("localAiSolves", true);
+        LOOK = b.comment("Every how many minutes the local AI compares a small picture of the world with good examples. Needs a model that can see, such as qwen3.5:4b. 0 = no pictures").defineInRange("pictureMinutes", 5, 0, 120);
         AI_URL = b.comment("Where Ollama runs. Only this PC or an address in your own network").define("localAiAddress", "http://127.0.0.1:11434");
         AI_MODEL = b.comment("Which model to use, such as qwen3:8b. Empty: picks one").define("localAiModel", "");
         SWIM = b.comment("Swim properly over longer stretches of water, instead of paddling along on top").define("swim", true);
@@ -225,7 +227,7 @@ final class Fighter {
         mod.registerExtensionPoint(net.neoforged.neoforge.client.gui.IConfigScreenFactory.class, (c, parent) -> new MenuScreen(parent));
         MapLink.hook();
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.RecipesUpdatedEvent e) -> Craft.reread());
-        NeoForge.EVENT_BUS.addListener(Fighter::hud);
+        NeoForge.EVENT_BUS.addListener(Fighter::hud); NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, (RenderGuiEvent.Pre e) -> Eyes.frame());
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, (ScreenEvent.Init.Post e) -> { try { Door.add(e); } catch (RuntimeException | LinkageError x) { Report.crashed(x); } });
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, true, net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.LeftClickBlock.class, e -> { if (e.getLevel().isClientSide) Dig.touch(e); });
         NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, false, net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.LeftClickBlock.class, e -> { if (e.getLevel().isClientSide) Base.click(e); });
@@ -251,7 +253,7 @@ final class Fighter {
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Pre e) -> { unwatch(); ticked(true); }); NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> ticked(false)); NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, (ClientTickEvent.Post e) -> Glow.tick());
     }
     private static void ticked(boolean start) { Minecraft mc = Minecraft.getInstance(); long at = Cost.start();
-            if (start) { try { Reconnect.tick(mc); Goal.tick(mc.player); if (mc.player != null) { Memo.tick(mc.player); Memo.auto(); Heal.tick(mc.player); Night.tick(mc.player); Where.tick(mc.player); Routine.tick(mc.player); Build.waiting(mc.player); Colony.tick(mc.player); } tick(); if (mc.player != null) Report.tick(mc.player, doing); } catch (RuntimeException | LinkageError x) { Report.crashed(x); } } else Moves.after(mc.player); Cost.part("a whole tick while " + Shift.state, at); Cost.tick(at, start);
+            if (start) { try { Reconnect.tick(mc); Goal.tick(mc.player); if (mc.player != null) { Memo.tick(mc.player); Memo.auto(); Heal.tick(mc.player); Night.tick(mc.player); Eyes.tick(mc.player); Solve.tick(); Where.tick(mc.player); Routine.tick(mc.player); Build.waiting(mc.player); Colony.tick(mc.player); } tick(); if (mc.player != null) Report.tick(mc.player, doing); } catch (RuntimeException | LinkageError x) { Report.crashed(x); } } else Moves.after(mc.player); Cost.part("a whole tick while " + Shift.state, at); Cost.tick(at, start);
     }
 
     private static void commands(RegisterClientCommandsEvent e) {

@@ -46,7 +46,7 @@ final class Hunger {
     /** Hurt, nothing to eat, and dying costs nothing: waiting or running home won't help, so carry on. */
     static boolean brave(LocalPlayer p) { return safe() && starving(p); }
     /** Healing at home makes sense only while something can heal. Without kept things it at least waits for daylight. */
-    static boolean pointless(LocalPlayer p) { if (!starving(p)) return false; if (safe()) return true; long t = p.level().getDayTime() % 24000; return p.getHealth() >= p.getMaxHealth() * 0.3f || t < 12000 || !p.level().dimensionType().hasSkyLight(); }
+    static boolean pointless(LocalPlayer p) { if (!starving(p)) return false; if (safe()) return true; long t = p.level().getDayTime() % 24000; return p.getHealth() >= p.getMaxHealth() * 0.6f || t < 12000 || !p.level().dimensionType().hasSkyLight(); }
 
     /** Any of the ordinary meats, whatever comes along first */
     static final Hunt.Want MEAT = new Hunt.Want("minecraft:beef", "minecraft:cow", "minecraft:mooshroom", "minecraft:pig", "minecraft:sheep", "minecraft:chicken", "minecraft:rabbit");

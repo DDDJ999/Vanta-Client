@@ -990,6 +990,8 @@ public class MenuScreen extends Screen {
         toggle(1, 4, "Log out on arrival", "When a trip to a waypoint ends.", Fighter.ARRIVE_LOGOUT);
         toggle(0, 6, "Swim", "Swims properly over longer stretches of water and comes up for air, instead of paddling along on top.", Fighter.SWIM);
         toggle(1, 6, "Use my local AI", "When you write \"vanta ...\" in chat and it doesn't understand, it asks the AI on your own PC (Ollama). Nothing goes to the internet.", Fighter.AI); Brain.look();
+        toggle(0, 7, "AI solves problems", "When it's stuck, keeps getting hurt or is about to give up, it asks your own AI what to try next. The AI can only pick from a list of steps that are possible right then.", Fighter.AI_SOLVE);
+        number(1, 7, "Picture every (min)", "Every so many minutes the AI on your PC compares a small picture of the world with good examples. Pictures stay in the vanta folder. Put your own examples into pictures/reference, such as mine1.png or build1.png.", Fighter.LOOK, 1, 0, 120);
         live(() -> "Baritone: " + BaritoneLink.kind() + "    Local AI: " + Brain.status, cx, y0 + 173, DIM);
         label("JourneyMap: " + (Waypoints.installed() ? "found" : "not found") + "    Kills: " + Fighter.kills + "    Server speed: " + Math.round(Lag.speed * 100) + "%", cx, y0 + 184, DIM);
         if (!Unstick.last.isEmpty()) label(font.plainSubstrByWidth("Last stuck: " + Unstick.last, cw), cx, y0 + 194, 0xFFFFD080);

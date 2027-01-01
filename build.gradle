@@ -1,5 +1,5 @@
 plugins { id 'java'; id 'net.neoforged.moddev' version '2.0.152' }
-version='4.0.2.6'; group='dev.vanta'
+version='4.0.2.7'; group='dev.vanta'
 base { archivesName='vanta-neoforge-1.21.1' }
 java { toolchain.languageVersion=JavaLanguageVersion.of(21) }
 // Compiled against an older 21.1.x on purpose, so the jar does not depend on methods only newer builds have.

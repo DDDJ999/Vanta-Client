@@ -5,7 +5,7 @@ ls /home/claude/neolibs | grep -qi baritone && export STUB= || export STUB=1
 exec 9>/tmp/gradle.lock; flock 9
 ./jct.sh 20 > /tmp/n_compile.txt; if [ "$(head -1 /tmp/n_compile.txt)" != 0 ]; then cat /tmp/n_compile.txt; exit 1; fi
 rm -rf build/tc; mkdir -p build/tc/java/main build/tc/resources/main run/mods run/config; cp -r /tmp/jct/* build/tc/java/main/; cp -r src/main/resources/* build/tc/resources/main/
-sed -i 's/\${[a-z_]*}/4.0.2.6/' build/tc/resources/main/META-INF/neoforge.mods.toml
+sed -i 's/\${[a-z_]*}/4.0.2.7/' build/tc/resources/main/META-INF/neoforge.mods.toml
 rm -f run/mods/* run/config/vanta*.toml; for l in $3; do cp /home/claude/neolibs/*$l*.jar run/mods/ || exit 1; done
 python3 -I tools/loosen.py
 R=/root/.gradle/caches/modules-2/files-2.1; f() { find $R/$1 -name "$2" | head -1; }

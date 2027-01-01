@@ -8,7 +8,7 @@ Vanta plays on while you're away: it mines with Baritone, fights, eats, crafts, 
 
 | | |
 |---|---|
-| Version | 4.0.2.6 |
+| Version | 4.0.2.7 |
 | Minecraft | 1.21.1 |
 | Loader | NeoForge 21.1.100 or newer |
 | Java | 21 |
@@ -19,7 +19,14 @@ It's client-only, so the server doesn't need it. JourneyMap, JEI, FTB Ultimine, 
 
 ## Status
 
-In development. 4.0.2.6 passed most of its tests in a small test game and hasn't been played in the full modpack yet.
+In development. 4.0.2.7 passed most of its tests in a small test game and hasn't been played in the full modpack yet.
+
+New in 4.0.2.7:
+
+- When it's stuck or about to give up, it asks the AI on your own PC (Ollama) which step to try next. The AI can only pick from a list of steps that are possible right then.
+- Every few minutes that AI compares a small picture of the world with good examples. A model that can see is needed, such as `qwen3.5:4b`.
+- It remembers what helped.
+- It bakes bread from hay, makes a new pickaxe instead of digging by hand, finds room for a furnace on a slope, and leaves your base on the right side.
 
 "Impossible parkour", which also prevents fall damage, is **on** by default. Turn it off on servers that don't allow it, and only use Vanta where automation is allowed.
 
@@ -34,7 +41,7 @@ In development. 4.0.2.6 passed most of its tests in a small test game and hasn't
 
 ## What it sends
 
-Nothing leaves your PC unless you set it up. A Discord webhook is off until you enter one. The local AI only talks to Ollama on your own PC or home network.
+Nothing leaves your PC unless you set it up. A Discord webhook is off until you enter one. The local AI only talks to Ollama on your own PC or home network. It gets how things stand in the game and small pictures of the world, without chat or menus. Both stay in the game's `vanta` folder.
 
 ## Building
 

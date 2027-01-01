@@ -22,10 +22,12 @@ final class Gear {
     /** Plain tools are used up all the way, to be put together with another worn one. With something enchanted or named in the hotbar the last 15 uses of every tool are saved, because Baritone knows only one number for all. */
     static int least = 2;
     static void saving(LocalPlayer p) {
-        int n = 2; for (int i = 0; i < 9; i++) { ItemStack s = p.getInventory().getItem(i); if (s.isDamageableItem() && !(s.getItem() instanceof ArmorItem) && !Worth.plain(s)) n = 15; }
-        for (int i = 9; i < 36; i++) { ItemStack s = p.getInventory().getItem(i); if (s.getItem() instanceof DiggerItem && s.isDamageableItem() && !Worth.plain(s)) n = 15; } // Baritone may fetch those into the hotbar
+        int n = 2; for (int i = 0; i < 9; i++) { ItemStack s = p.getInventory().getItem(i); if (dear(s)) n = 15; }
+        for (int i = 9; i < 36; i++) { ItemStack s = p.getInventory().getItem(i); if (s.getItem() instanceof DiggerItem && dear(s)) n = 15; } // Baritone may fetch those into the hotbar
         least = n; if (told != n) { told = n; if (!Terrain.lend("itemSaverThreshold", n)) BaritoneLink.command("set itemSaverThreshold " + n); }
     }
+    /** A tool or weapon with something on it that would be a pity to lose. Odds and ends of other mods, such as a saw or a wrench with data of its own, don't count: Baritone never wears those out. */
+    private static boolean dear(ItemStack s) { return s.isDamageableItem() && (s.isEnchanted() || s.has(net.minecraft.core.component.DataComponents.CUSTOM_NAME) || (s.getItem() instanceof TieredItem || s.getItem() instanceof TridentItem || s.getItem() instanceof BowItem || s.getItem() instanceof CrossbowItem) && !Worth.plain(s)); }
     static int told = -1;
     /** Has enough durability or charge left to be worth using. */
     static boolean works(ItemStack s) {

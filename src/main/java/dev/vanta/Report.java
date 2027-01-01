@@ -72,7 +72,7 @@ final class Report {
     /** No Discord links, server addresses or computer user names in a file that gets passed around. */
     static String clean(String s) { var srv = Minecraft.getInstance().getCurrentServer(); return clean(s, srv == null ? "" : srv.ip); }
     private static String clean(String s, String ip) {
-        s = s.replaceAll("https?://(?:[a-z]+\\.)?discord(?:app)?\\.com/\\S*", "(Discord link hidden)").replaceAll("\\b\\d{1,3}(?:\\.\\d{1,3}){3}\\b(?::\\d+)?", "(address hidden)");
+        s = s.replaceAll("https?://(?:[a-z]+\\.)?discord(?:app)?\\.com/\\S*", "(Discord link hidden)"); String own = Vanta.version(); s = java.util.regex.Pattern.compile("\\b\\d{1,3}(?:\\.\\d{1,3}){3}\\b(?::\\d+)?").matcher(s).replaceAll(m -> m.group().equals(own) ? own : "(address hidden)"); // a version with four numbers looks like an address
         if (ip.length() > 3) s = s.replace(ip, "(server hidden)").replace(ip.toLowerCase(Locale.ROOT), "(server hidden)");
         String host = ip.isEmpty() ? "" : ip.split(":")[0]; if (host.length() > 3) s = s.replace(host, "(server hidden)");
         String home = System.getProperty("user.home", ""), user = System.getProperty("user.name", "");

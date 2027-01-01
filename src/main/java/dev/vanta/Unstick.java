@@ -13,7 +13,7 @@ import net.minecraft.world.phys.*;
 
 /** Notices when Baritone is busy but going nowhere, works out why, and tries a fix that suits the cause. */
 final class Unstick {
-    enum Cause { NONE, SLOW_BLOCK, MODDED, BAG_FULL, ITEM, NO_BLOCKS, WEDGED, LEDGE, UNKNOWN }
+    enum Cause { NONE, NO_PICK, SLOW_BLOCK, MODDED, BAG_FULL, ITEM, NO_BLOCKS, WEDGED, LEDGE, UNKNOWN }
 
     static final int WINDOW = 240; // 12 seconds without progress
 
@@ -25,7 +25,7 @@ final class Unstick {
     private static BlockState diggingWas;
     private static boolean tuned;
 
-    static void reset() { jog = 0; after = ""; still = strikes = wiggle = 0; digging = null; }
+    static void reset() { jog = 0; after = ""; still = strikes = wiggle = 0; digging = null; stuck = null; }
     static void newWorld() { reset(); tuned = false; last = ""; }
 
     /** Baritone will only bridge and pillar with four vanilla blocks by default, none of which exist in the End. */
@@ -64,8 +64,23 @@ final class Unstick {
     }
     static boolean busy() { return wiggle > 0; }
 
+    private static Home.Spot stuck;
+    /** A picture showed that something's wrong, and nothing got done either. */
+    static void seen(LocalPlayer p) { if (stuck == null && Solve.ready()) { stuck = Home.Spot.of(p); if (last.isEmpty()) last = "it got nothing done for a while"; } }
+    /** The player's own AI gets a say while the ordinary fixes go on. */
+    private static void ask(LocalPlayer p) {
+        if (stuck == null) return; if (!Shift.on || Shift.state != Shift.State.WORK || !stuck.near(p, 10)) { stuck = null; Solve.drop(); return; }
+        boolean mining = !Shift.build && !Shift.craft && Shift.pots == 0 && Shift.yard == 0; List<Solve.Way> l = new ArrayList<>(); BlockState at = target(p);
+        if (mining) { l.add(new Solve.Way("move_on", "leave this spot and work about 100 blocks away", () -> { Shift.moveOn(p, "I can't get any further here"); return true; })); l.add(new Solve.Way("go_up", "climb back to the surface first", () -> Shift.surface(p))); }
+        if (at != null) { Block x = at.getBlock(); l.add(new Solve.Way("go_around", "go around the " + x.getName().getString() + " instead of digging it", () -> { if (!Terrain.add("blocksToDisallowBreaking", List.of(x))) return false; restart(); return true; })); }
+        l.add(new Solve.Way("step_back", "walk back a few steps and plan a new way", () -> { Fighter.setPause(true); wiggle = 70; return true; }));
+        if (Home.set() && !Home.chests().isEmpty()) l.add(new Solve.Way("go_home", "go home and start somewhere else", () -> Shift.rescue(p, last)));
+        String note = Shift.note; boolean wait = Solve.think(p, "stuck", "Its pathfinding gets nowhere: " + last + ". Its own fixes here failed " + strikes + " times.", l); if (wait && Solve.waiting()) { Shift.note = note; return; } // it keeps trying meanwhile
+        stuck = null; if (wait) { strikes = 0; still = 0; }
+    }
+
     static void tick(LocalPlayer p) {
-        Minecraft mc = Minecraft.getInstance();
+        Minecraft mc = Minecraft.getInstance(); ask(p);
         if (wiggle > 0) { wiggle(p); return; }
         jogging();
         if (soon > 0 && --soon == 0) restart();
@@ -90,6 +105,7 @@ final class Unstick {
     static Cause cause(LocalPlayer p) {
         Minecraft mc = Minecraft.getInstance();
         BlockState s = target(p);
+        if (s != null && Gear.best(p, 0) == 0 && s.is(net.minecraft.tags.BlockTags.MINEABLE_WITH_PICKAXE) && ticksToBreak(p, s) > 60) return Cause.NO_PICK;
         if (s != null && ticksToBreak(p, s) > 300) return Cause.SLOW_BLOCK;
         if (modded(p) != null) return Cause.MODDED;
         boolean full = p.getInventory().getFreeSlot() < 0;
@@ -126,9 +142,9 @@ final class Unstick {
         BlockPos at = Dig.digging();
         float hard = Gear.hardness(s, p.level(), at == null ? BlockPos.ZERO : at);
         if (hard < 0) return Double.MAX_VALUE;
-        double best = Double.MAX_VALUE;
+        double best = hard * (s.requiresCorrectToolForDrops() ? 100 : 30);
         for (int i = 0; i < 9; i++) {
-            ItemStack t = p.getInventory().getItem(i);
+            ItemStack t = p.getInventory().getItem(i); if (!t.isEmpty() && t.isDamageableItem() && !Gear.works(t)) continue; // Baritone won't touch a used-up one
             boolean right = !s.requiresCorrectToolForDrops() || t.isCorrectToolForDrops(s);
             best = Math.min(best, hard * (right ? 30 : 100) / Math.max(1, t.getDestroySpeed(s)));
         }
@@ -140,6 +156,7 @@ final class Unstick {
     static String explain(LocalPlayer p, Cause c) {
         BlockState s = target(p);
         return switch (c) {
+            case NO_PICK -> "I'm digging by hand, because no pickaxe works any more";
             case SLOW_BLOCK -> "your tools can barely break " + (s == null ? "that block" : name(s.getBlock()));
             case MODDED -> "a modded block is in the way: " + name(modded(p));
             case BAG_FULL -> "your inventory is full, so it can't pick up what it mined";
@@ -160,6 +177,8 @@ final class Unstick {
         if (Shift.on && Shift.hunt && Shift.state == Shift.State.WORK && Hunt.lost(p)) { strikes = 0; fixes++; return; }
         Cause c = cause(p);
         last = explain(p, c);
+        if (c == Cause.NO_PICK && Shift.fetchPick(p)) { strikes = 0; fixes++; return; }
+        if (n >= 3 && !Trip.on() && Shift.on && Solve.ready()) { stuck = Home.Spot.of(p); } // it gets until the last try to come up with something
         if (n > 5 && Shift.on && !Shift.build && !Shift.craft && !Shift.pickGone(p) && Shift.state == Shift.State.WORK && Shift.pots == 0) { // nothing works here: keep away from it for a while and go on somewhere else
             Fighter.say("I can't get out of this by planning: " + last + ". I'll stay away from here and go on somewhere else."); Trouble.add(Home.Spot.of(p), 1); strikes = 0; elsewhere(p); return;
         }

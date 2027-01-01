@@ -187,7 +187,7 @@ final class Shift {
         Set<Item> w = new HashSet<>(); list.forEach(b -> w.add(b.asItem())); w.addAll(Craft.products); wanted = w;
         if (!again && !build && !craft && pots == 0 && yard == 0) Build.forget(); // something else now, so Resume means that
         on = true; hops = batch = 0;
-        if (!again) { dodges = 0; trips = escapes = Storage.stored = 0; startedAt = System.currentTimeMillis(); RunLog.haul.clear(); Trouble.fresh(p); Smith.reset(); Road.reset(); Care.reset(); Extras.reset(); Eta.reset(); homeless = trapped = lastStored = 0; deaths.clear(); dangers.clear(); }
+        if (!again) { dodges = 0; trips = escapes = Storage.stored = 0; startedAt = System.currentTimeMillis(); RunLog.haul.clear(); Trouble.fresh(p); Smith.reset(); Road.reset(); Care.reset(); Solve.reset(); Extras.reset(); Eta.reset(); homeless = trapped = lastStored = 0; deaths.clear(); dangers.clear(); }
         if (!again) { Pack.reset(); Cook.begin(); Stock.begin(); Goal.begin(); Clean.fresh(); kept = stocked = ""; } Pack.none = false; Loot.reset(again);
         trash = fightFor = stuckDark = inGoo = 0; Guard.reset(); noTrash = false; trashMiss = 0; Dig.reset();
         RunLog.add("---- shift " + (again ? "resumed" : "started") + ": " + (hunt ? "farming " + Hunt.mobs() : craft ? "crafting" : pots == 3 ? "sorting the base" : pots == 4 ? "enchanting" : pots == 7 ? "cleaning out the chests" : pots == 8 ? "working for the colony" : pots == 5 ? "keeping things in stock" : pots == 6 ? "working on the goal" : pots > 0 ? "botany pots" : yard > 0 ? "the farm" : loot ? "looting" : list.size() + " kinds of blocks") + ", home " + Fighter.HOME_POS.get());
@@ -287,6 +287,26 @@ final class Shift {
     static void wrapUp(String because) { var p = Minecraft.getInstance().player; if (!on || p == null) return; if (state == State.WORK && Home.set() && !Home.chests().isEmpty()) { finish = because; danger = false; leave(p, "time for the next thing"); } else if (state == State.HOME && pots > 0) stop("Stopped."); else finish = because; }
     private static void giveUp(String because) { if (because.startsWith("Time for the next")) { stop(because); return; } if (on) RunLog.discord("I stopped. " + because + " " + summary() + (RunLog.haul.isEmpty() ? "" : "\nHaul: " + haul())); stop(because); note = because; Trip.guard = true; Report.auto("stopped: " + because); }
 
+    /** What could still be done about it from home */
+    private static List<Solve.Way> ways(LocalPlayer p) {
+        List<Solve.Way> l = new ArrayList<>(); boolean store = !Home.chests().isEmpty() && !craft && !build; long t = p.level().getDayTime() % 24000;
+        if (store && Fighter.SELF.get()) {
+            int wheat = Craft.stock(Items.WHEAT) + Craft.bag(p, Items.WHEAT) + 9 * (Craft.stock(Items.HAY_BLOCK) + Craft.bag(p, Items.HAY_BLOCK)); if (wheat >= 3) l.add(new Solve.Way("bake_bread", "bake " + Math.min(32, wheat / 3) + " bread from what's in the chests, needs no furnace", () -> order(Items.BREAD, Math.min(32, wheat / 3), "cooking")));
+            for (Item[] m : Hunger.MEATS) { int n = Craft.stock(m[1]) + Craft.bag(p, m[1]); if (n > 0) { l.add(new Solve.Way("cook_meat", "cook " + n + " " + Craft.name(m[1]).toLowerCase(Locale.ROOT) + ", needs a furnace", () -> order(m[0], n, "cooking"))); break; } }
+            if (Gear.food(p) < 8) l.add(new Solve.Way("hunt_for_food", "go out and hunt animals for meat", () -> order(Items.COOKED_BEEF, 8, "getting food")));
+            if (Gear.best(p, 0) == 0 || noTool(p)) l.add(new Solve.Way("make_pickaxe", "make a new pickaxe, and get wood and stone for it if needed", () -> Care.pick(p, true) && order(null, 0, "")));
+            if (!Gear.armed(p)) l.add(new Solve.Way("make_sword", "make a stone sword", () -> order(Items.STONE_SWORD, 1, "making a weapon")));
+            if (Craft.stock(Items.IRON_INGOT) >= 24) l.add(new Solve.Way("make_armor", "make iron armor from the iron in the chests", () -> { Craft.need(Items.IRON_LEGGINGS, 1, "making armor"); return order(Items.IRON_CHESTPLATE, 1, "making armor"); }));
+        }
+        if (p.level().dimensionType().hasSkyLight() && t > 12000 && t < 23000) l.add(new Solve.Way("wait_for_day", "stay home until the morning", () -> rest((int) (23500 - t), "waiting for the morning")));
+        if (p.getHealth() < p.getMaxHealth() * 0.9f && Gear.food(p) > 0) l.add(new Solve.Way("rest", "stay home for two minutes, eat and heal", () -> rest(2400, "resting")));
+        if (!craft && !build && pots == 0 && yard == 0 && work != null && !work.near(p, 64)) l.add(new Solve.Way("work_near_home", "leave that place alone and start again close to home", () -> { Trouble.add(work, 2); work = Home.Spot.of(p); danger = false; go(State.RETURN); return true; }));
+        l.add(new Solve.Way("stop", "stop and wait for the player", () -> false)); return l;
+    }
+    private static boolean order(Item i, int n, String why) { if (i != null) Craft.need(i, n, why); danger = false; startCraft(); return craft; }
+    private static boolean rest(int ticks, String what) { danger = false; go(State.WAIT); waiting = ticks; note = what; return true; }
+    private static boolean solve(LocalPlayer p, String key, String problem) { return on && Solve.think(p, key, problem, ways(p)); }
+
     private static boolean wary;
     /** Baritone counts cows and villagers as mobs to stay away from too, which can close a pen or a village to it. So that's only on while something dangerous is about. */
     private static void wary(LocalPlayer p) {
@@ -346,7 +366,8 @@ final class Shift {
         if (on && Hunger.brave(p)) { if (!brave) { brave = true; RunLog.add("I have no food, and this server keeps my things if I die, so I'm carrying on at " + (int) p.getHealth() + " health"); } return null; }
         brave = false;
         boolean wasting = p.hasEffect(MobEffects.WITHER) || p.hasEffect(MobEffects.POISON);
-        if (now <= Math.max(Fighter.FLEE_HEALTH.get(), p.getMaxHealth() * (wasting ? 0.65f : 0.4f))) return wasting ? "poison or wither" : "low health";
+        float limit = Math.max(Fighter.FLEE_HEALTH.get(), p.getMaxHealth() * (wasting ? 0.65f : 0.4f)); if (on && !wasting && leftWith > 0 && leftWith <= limit + 3 && Hunger.starving(p)) limit = Math.max(4, leftWith - 3); // it went out for food like this: turning back at once would only go round in circles
+        if (now <= limit) return wasting ? "poison or wither" : "low health";
         // several mobs around it can all land a hit before it gets away
         int around = p.level().getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(2.5), e -> e != p && Fighter.hostile(e)).size();
         if (biggest * 1.3f * Math.max(1, Math.min(3, around)) >= now) return around > 1 ? around + " mobs hitting too hard" : "one more hit like that would kill me";
@@ -428,7 +449,7 @@ final class Shift {
         leaving(p);
     }
     private static String backCommand() { return Home.clean(Fighter.BACK_CMD.get()); }
-    private static void go(State s) { if (s != state) RunLog.add(switch (s) { case WORK -> "Working"; case LEAVE -> "Leaving: " + why; case HOME -> "At home"; case RETURN -> "Going back"; case RECOVER -> "Fetching gear"; case WAIT -> "Waiting for things to calm down"; }); state = s; hopeless = false; time = tries = 0; tried = false; before = null; arrive = 0; if (s == State.HOME) { outNow = false; crowded = 0; if (craft) Craft.begin(); slept = melted = infused = false; Melt.begin(); Infuse.begin(); Storage.begin(); dressing = dressAt = healAt = 0; potted = false; Pots.harvested = 0; Pots.begin(); } }
+    private static void go(State s) { if (s != state) RunLog.add(switch (s) { case WORK -> "Working"; case LEAVE -> "Leaving: " + why; case HOME -> "At home"; case RETURN -> "Going back"; case RECOVER -> "Fetching gear"; case WAIT -> "Waiting for things to calm down"; }); if (s == State.RETURN) { var q = Minecraft.getInstance().player; leftWith = q == null ? 0 : q.getHealth(); } state = s; hopeless = false; time = tries = 0; tried = false; before = null; arrive = 0; if (s == State.HOME) { outNow = false; crowded = 0; if (craft) Craft.begin(); slept = melted = infused = false; Melt.begin(); Infuse.begin(); Storage.begin(); dressing = dressAt = healAt = 0; potted = false; Pots.harvested = 0; Pots.begin(); } }
 
     /** True once the last teleport command moved the player. */
     private static boolean moved(LocalPlayer p) { return before != null && (!before.here(p) || before.pos().distSqr(p.blockPosition()) > 12 * 12); }
@@ -466,7 +487,10 @@ final class Shift {
     private static boolean errands(LocalPlayer p) {
         if (taking) { if (Base.near(p) && Inside.tick(p, Gear.mineable(p, Gear.blocks(list())))) return true; taking = false; Inside.quit(); note = ""; job(p); return true; }
         if (errand != null) {
-            if (leaving && !Base.near(p)) { leaving = false; errand = null; note = ""; outside = 0; if (work != null && work.near(p, 200)) work = Home.Spot.of(p); RunLog.add("Outside the base now"); BaritoneLink.command("cancel"); job(p); return true; }
+            if (leaving && !Base.near(p)) { leaving = false; errand = null; note = ""; outside = 0; if (work != null && work.near(p, 200)) work = Home.Spot.of(p); RunLog.add("Outside the base now"); BaritoneLink.command("cancel");
+                long t = System.currentTimeMillis(); if (t - outAt > 300_000 || Dig.mined != outMined) outs = 0; outAt = t; outMined = Dig.mined; Home.Spot h = Home.spot(); // out for the fourth time without having mined anything: what's around here only leads back in
+                if (++outs >= (wayOut == null ? 3 : 5) && h != null && h.here(p) && !craft) { double a = Math.atan2(p.getZ() - h.pos().getZ(), p.getX() - h.pos().getX()) + (outs % 2 == 0 ? 1 : -1) * 0.8 * (outs / 4), r = Fighter.BASE_SIZE.get() + 50 + 15 * Math.min(outs, 8); note = "getting well away from the base"; roam(p, h.pos().offset((int) (Math.cos(a) * r), 0, (int) (Math.sin(a) * r)), 2400); work = Home.Spot.of(p); return true; }
+                job(p); return true; }
             lazy = BaritoneLink.working() || BaritoneLink.guessing() ? 0 : lazy + 1;
             var thing = errandItem == 0 ? null : p.level().getEntity(errandItem);
             if (thing != null && thing.isAlive() && --errandTime > 0) { // stay until it's really picked up
@@ -501,11 +525,12 @@ final class Shift {
         if (skip.size() > 500) skip.clear();
         return false;
     }
-    private static boolean leaving, taking; private static int outside; static int PATIENCE = 400;
+    private static boolean leaving, taking; private static int outside, outs, outMined; private static BlockPos wayOut; private static long outAt; static int PATIENCE = 400;
     /** Nothing gets dug in the base, so the first thing is to walk out of it. */
     private static void leaveBase(LocalPlayer p) {
         if (!leaving && !hunt && !loot && !build && Inside.tick(p, Gear.mineable(p, Gear.blocks(list())))) { taking = true; BaritoneLink.command("cancel"); return; }
-        BlockPos b = Base.out(p, work != null ? work : Home.Spot.read(Fighter.CHECKPOINT.get())); if (!leaving) note = "walking out of the base first"; leaving = true;
+        BlockPos to = hunt || loot || build || quest == null && craft || outside > 1 || outs > 4 ? null : Base.goal(p, Set.copyOf(Gear.mineable(p, Gear.blocks(list())))); wayOut = to;
+        BlockPos b = to != null ? Base.toward(p, to) : Base.out(p, work != null ? work : Home.Spot.read(Fighter.CHECKPOINT.get())); if (!leaving) note = "walking out of the base first"; leaving = true;
         errand = b; errandItem = 0; errandTime = 1200; lazy = 0; BaritoneLink.command("cancel"); BaritoneLink.command("goto " + b.getX() + " " + b.getZ());
     }
     private static Set<Item> hot = Set.of(); private static List<String> hotFor;
@@ -514,6 +539,8 @@ final class Shift {
         List<String> l = list(); if (!l.equals(hotFor) && Worth.ready()) { hotFor = l; Set<Item> h = new HashSet<>(), raw = new HashSet<>(); Set<String> g = new HashSet<>(); for (Block b : Gear.blocks(l)) if (Places.ore(b)) { raw.add(b.asItem()); g.add(Mix.group(b)); } for (Item x : BuiltInRegistries.ITEM) if (Worth.raw(x) && g.stream().anyMatch(k -> Mix.drop(x, k))) raw.add(x); for (Item x : raw) { ItemStack m = Worth.melted(x); if (!m.isEmpty()) h.add(m.getItem()); } hot = h; }
         return hot.contains(i);
     }
+    /** A long way off: any height will do, or it would dig through caves and lava to come out at just this one. */
+    private static boolean roam(LocalPlayer p, BlockPos b, int ticks) { if (Math.hypot(b.getX() - p.getX(), b.getZ() - p.getZ()) < 40) return detour(b, ticks); errand = b; errandItem = 0; errandTime = ticks; lazy = 0; BaritoneLink.command("cancel"); BaritoneLink.command("goto " + b.getX() + " " + b.getZ()); return true; }
     private static boolean detour(BlockPos b, int ticks) { errand = b; errandItem = 0; errandTime = ticks; BaritoneLink.command("cancel"); goTo(b); return true; }
 
     // ---------------------------------------------------------------- the working day
@@ -622,7 +649,7 @@ final class Shift {
             if (!sp.isEmpty()) { Waypoints.save("Spawner " + sp.get(0).toShortString(), new Home.Spot(p.level().dimension().location().toString(), sp.get(0)), 0xFF8040); moveOn(p, sp.size() + (sp.size() == 1 ? " spawner is" : " spawners are") + " making mobs here"); return true; }
         }
         // Baritone goes for the nearest ore, which can lead it straight back
-        if (tick % 40 == 0 && Trouble.close(Home.Spot.of(p))) { hops++; dodges++; note = "keeping away from trouble"; int far = 64 * Math.min(dodges, 5); detour(dodges % 2 == 0 ? Trouble.aside(p, far, dodges % 4 == 0) : Trouble.away(p, far), 1200 + far * 10); return true; }
+        if (tick % 40 == 0 && Trouble.close(Home.Spot.of(p))) { hops++; dodges++; note = "keeping away from trouble"; int far = 64 * Math.min(dodges, 5); roam(p, dodges % 2 == 0 ? Trouble.aside(p, far, dodges % 4 == 0) : Trouble.away(p, far), 1200 + far * 10); return true; }
         if (Dig.claimed()) { moveOn(p, "The blocks here keep coming back, so this is probably someone's claim"); return true; }
         if (p.hasEffect(MobEffects.DIG_SLOWDOWN) && Dig.sinceMined > 400) { Dig.sinceMined = 0; moveOn(p, "I have Mining Fatigue here and can't dig"); return true; }
         if (tick % 10 == 0 && Fighter.RADIUS.get() > 0 && origin != null && origin.here(p) && far(p.blockPosition()) > Fighter.RADIUS.get() + 4) {
@@ -669,7 +696,7 @@ final class Shift {
         Trouble.add(Home.Spot.of(p), 2);
         Fighter.say(because + ". Moving on.");
         note = "moving on";
-        detour(Trouble.away(p, 96), 1800);
+        roam(p, Trouble.away(p, 96), 1800);
     }
     /** Puts rubble in the server's trash can. Only ever touches a screen that calls itself one. */
     private static void emptying(LocalPlayer p) {
@@ -788,13 +815,16 @@ final class Shift {
         if (Fighter.GOAL.get() > 0 && Storage.stored >= Fighter.GOAL.get()) { giveUp("I've stored " + Storage.stored + " items, as you asked."); return; }
         if (lost && !Hunger.safe() && Home.admin(p)) { lost = false; recovered = true; go(State.RECOVER); return; }
         if (!craft && noTool(p) && Care.tool(p)) return;
+        if (on && !craft && !build && !loot && pots == 0 && yard == 0 && Gear.best(p, 0) == 0 && !noTool(p) && Care.pick(p, true)) { startCraft(); return; } // without one it digs its way through stone by hand
         if (!craft && !build && Craft.failed) Craft.failed = false; else if (!craft && !build && Care.basics(p)) return;
         if (noTool(p)) {
+            if (solve(p, "tools", "It is home with no working tools, and making one didn't work.")) return;
             giveUp("I'm home with no working tools. Give me some, or put spares in the chest."); return;
         }
         if (!build && Gear.free(p) <= 2) { giveUp(Home.chests().isEmpty() ? "My bag is full and I have no chest to unload into." : full(p)); return; }
         if (!craft && Gear.food(p) == 0 && p.getFoodData().getFoodLevel() <= 10 && Care.food(p)) return;
-        if (Gear.food(p) == 0 && p.getFoodData().getFoodLevel() <= 8 && !craft && !Hunger.safe()) { giveUp("I'm home with no food. Put some in the chest."); return; }
+        if (Gear.food(p) == 0 && p.getFoodData().getFoodLevel() <= 8 && !craft && !Hunger.safe()) { if (solve(p, "food", "It is home with nothing to eat, too hungry to heal, and its own tries to get food failed.")) return; giveUp("I'm home with no food. Put some in the chest."); return; }
+        if (danger && !tried && dangers.size() >= 3 && solve(p, "danger", "It had to flee home " + dangers.size() + " times in 20 minutes. The last reason: " + why + ". It was " + (hunt ? "fighting mobs" : loot ? "looking for loot" : "mining") + ".")) return;
         if (danger && !tried) { // the more often it goes wrong, the longer it lets things settle
             tried = true;
             // somewhere else to go: no reason to wait
@@ -814,7 +844,7 @@ final class Shift {
         if (Trouble.bad(work) && Home.admin(p)) { Home.Spot s = Trouble.instead(); if (s != null) { work = s; Fighter.say("That place is trouble, so I'll work near " + s.nice() + " instead."); }
             else if (Home.spot() != null) { work = Home.Spot.of(p); Fighter.say("I know no safe place out there, so I'll start over from here."); } }
     }
-    private static boolean recovered, lost, hopeless;
+    private static boolean recovered, lost, hopeless; private static float leftWith;
     /** Looting and farming do fine without a pickaxe. */
     /** It has pickaxes, but every one of them is about to break. Without one it can end up in a hole it can't dig out of, even when it's only after wood. */
     static boolean pickGone(LocalPlayer p) { boolean any = false; for (ItemStack s : p.getInventory().items) if (s.is(net.minecraft.tags.ItemTags.PICKAXES)) { if (Gear.works(s)) return false; any = true; } return any; }
@@ -823,6 +853,18 @@ final class Shift {
     static boolean rescue(LocalPlayer p, String because) {
         if (!on || state != State.WORK || !Home.set()) return false; Trouble.add(Home.Spot.of(p), 2); if (Storage.stored > lastStored) { trapped = 0; lastStored = Storage.stored; } if (++trapped > 6) { trapped = 0; danger = false; finish = "I got stuck 6 times without bringing anything home, so I'm staying here."; leave(p, "stuck again and again"); return true; } Fighter.say("I can't get out of here: " + because + ". Going home, and then on somewhere else."); danger = false; leave(p, "stuck"); if (craft) work = origin; return true;
     }
+    /** Out of a cave, to daylight a little way off */
+    static boolean surface(LocalPlayer p) {
+        if (!p.level().dimensionType().hasSkyLight() || p.level().dimensionType().hasCeiling()) return false; BlockPos best = null;
+        for (int r = 0; r <= 32 && best == null; r += 8) for (int i = 0; i < 8 && best == null; i++) { BlockPos q = p.blockPosition().offset((int) (Math.cos(i * Math.PI / 4) * r), 0, (int) (Math.sin(i * Math.PI / 4) * r)); if (!p.level().isLoaded(q)) continue; BlockPos top = p.level().getHeightmapPos(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, q); if (p.level().getFluidState(top.below()).isEmpty() && !Base.inside(p.level(), top)) best = top; }
+        if (best == null || best.getY() - p.getY() < 6) return false; note = "going up to the surface"; detour(best, 2400); return true;
+    }
+    /** Digging by hand gets nowhere: home for a pickaxe, or to make one. At most every three minutes. */
+    static boolean fetchPick(LocalPlayer p) {
+        if (!on || state != State.WORK || !Home.set() || Home.chests().isEmpty() || craft || build || System.currentTimeMillis() - handAt < 180_000 || Road.soon(p)) return false; handAt = System.currentTimeMillis();
+        danger = false; Fighter.say("I'm digging by hand, because no pickaxe works any more. Going home for one."); leave(p, "no pickaxe"); return true;
+    }
+    private static long handAt;
     static boolean needsPick() { return !loot && !hunt && !craft; }
     static boolean noTool(LocalPlayer p) { return !loot && Gear.mineable(p, Gear.blocks(list())).isEmpty(); }
 

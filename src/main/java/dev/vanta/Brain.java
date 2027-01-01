@@ -15,7 +15,7 @@ import net.minecraft.world.item.ItemStack;
 final class Brain {
     private static final HttpClient WEB = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).version(HttpClient.Version.HTTP_1_1).build();
     /** The smaller ones first: the game needs the graphics card too. */
-    private static final List<String> LIKED = List.of("qwen3:8b", "qwen3:4b", "qwen2.5:7b", "llama3.1:8b", "qwen2.5-coder:7b", "deepseek-r1:8b", "qwen3:14b", "qwen2.5-coder:14b", "deepseek-r1:14b");
+    private static final List<String> LIKED = List.of("qwen3.5:4b", "qwen3.5:9b", "qwen3.5:latest", "qwen3:8b", "qwen3:4b", "qwen2.5:7b", "llama3.1:8b", "qwen2.5-coder:7b", "deepseek-r1:8b", "qwen3:14b", "qwen2.5-coder:14b", "deepseek-r1:14b");
     static volatile String status = "not looked yet"; private static volatile String model = ""; private static volatile long looked; private static volatile boolean busy; static int asked;
 
     /** Only this PC or an address inside the house. */
@@ -56,6 +56,28 @@ final class Brain {
     private static String body(String said, String notes, boolean think) {
         JsonObject o = new JsonObject(); o.addProperty("model", model); o.addProperty("stream", false); if (think) o.addProperty("think", false); o.addProperty("keep_alive", "3m"); o.add("format", schema());
         JsonObject opt = new JsonObject(); opt.addProperty("temperature", 0.2); opt.addProperty("num_predict", 300); opt.addProperty("num_ctx", 4096); o.add("options", opt); JsonArray m = new JsonArray(); m.add(says("system", RULES + "\nNotes: " + notes)); m.add(says("user", said)); o.add("messages", m); return o.toString();
+    }
+    private static final String PICK = "You help a bot that plays modded Minecraft by itself. It has a problem and its own fixes didn't work. Pick the one step from the list that most likely solves the cause, not just the symptom. Food comes before everything when health is low. Never repeat a step that was already tried. Answer with the step's id, and the reason in one short plain sentence.";
+    private static final String SEE = "You watch a bot that plays modded Minecraft by itself, through pictures of what it sees. Judge only what's in the pictures. Digging a tunnel or a shaft is normal when it's mining. Say fine unless something is clearly wrong. Answer with one verdict, and what you see in one short plain sentence.";
+    static String model() { return model; }
+    private static volatile String checked = ""; private static volatile boolean sees;
+    /** Can this model look at pictures? */
+    private static CompletableFuture<Boolean> vision() {
+        String m = model; if (m.equals(checked)) return CompletableFuture.completedFuture(sees); JsonObject o = new JsonObject(); o.addProperty("model", m);
+        return WEB.sendAsync(HttpRequest.newBuilder(base().resolve("/api/show")).timeout(Duration.ofSeconds(8)).header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(o.toString())).build(), HttpResponse.BodyHandlers.ofString()).thenApply(r -> { boolean v = false; if (r.statusCode() == 200 && JsonParser.parseString(r.body()).getAsJsonObject().get("capabilities") instanceof JsonArray a) for (JsonElement e : a) v |= e.getAsString().equals("vision"); sees = v; checked = m; return v; }).exceptionally(x -> false);
+    }
+    /** One of these steps and why, or null when there's no AI to ask. It can't answer with anything else. Pictures only go along when the model can see them. */
+    static CompletableFuture<String[]> pick(String problem, List<String> ids, List<byte[]> pics) { return choose(PICK, problem, ids, pics, false); }
+    static CompletableFuture<String[]> see(String question, List<byte[]> pics, List<String> verdicts) { return choose(SEE, question, verdicts, pics, true); }
+    private static CompletableFuture<String[]> choose(String rules, String text, List<String> ids, List<byte[]> pics, boolean must) {
+        return look().thenCompose(yes -> yes ? pics.isEmpty() ? CompletableFuture.completedFuture(false) : vision() : CompletableFuture.completedFuture((Boolean) null)).thenCompose(v -> { if (v == null || must && !v) return CompletableFuture.completedFuture((String[]) null);
+            JsonObject f = JsonParser.parseString("{\"type\":\"object\",\"properties\":{\"reason\":{\"type\":\"string\"},\"step\":{\"type\":\"string\"}},\"required\":[\"reason\",\"step\"]}").getAsJsonObject(); JsonArray e = new JsonArray(); ids.forEach(e::add); f.getAsJsonObject("properties").getAsJsonObject("step").add("enum", e);
+            java.util.function.Function<Boolean, String> body = think -> { JsonObject o = JsonParser.parseString(body("", "", think)).getAsJsonObject(); o.add("format", f); JsonArray m = new JsonArray(); m.add(says("system", rules)); JsonObject u = says("user", v ? text : text.replaceAll("\n?\\[pictures: [^\\]]*\\]", "")); if (v) { JsonArray g = new JsonArray(); for (byte[] b : pics) g.add(Base64.getEncoder().encodeToString(b)); u.add("images", g); } m.add(u); o.add("messages", m); return o.toString(); };
+            return post(body.apply(true)).thenCompose(r -> r.statusCode() == 400 ? post(body.apply(false)) : CompletableFuture.completedFuture(r)).thenApply(r -> { if (r.statusCode() != 200) throw new IllegalStateException("it answered with error " + r.statusCode()); return chosen(JsonParser.parseString(r.body()).getAsJsonObject().getAsJsonObject("message").get("content").getAsString(), ids); }); });
+    }
+    static String[] chosen(String text, List<String> ids) {
+        String t = text.replaceAll("(?s)<think>.*?</think>", "").trim(); int a = t.indexOf('{'), z = t.lastIndexOf('}'); if (a < 0 || z < a) return null;
+        try { JsonObject o = JsonParser.parseString(t.substring(a, z + 1)).getAsJsonObject(); String s = o.get("step").getAsString().trim(); if (!ids.contains(s)) return null; String why = o.get("reason") instanceof JsonPrimitive q ? q.getAsString().replaceAll("[\\p{Cntrl}\u00a7]+", " ").trim() : ""; return new String[]{s, why.length() > 160 ? why.substring(0, 160) + "..." : why}; } catch (JsonParseException | IllegalStateException | NullPointerException | UnsupportedOperationException e) { return null; }
     }
     private static CompletableFuture<HttpResponse<String>> post(String body) { return WEB.sendAsync(HttpRequest.newBuilder(base().resolve("/api/chat")).timeout(Duration.ofSeconds(90)).header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8)).build(), HttpResponse.BodyHandlers.ofString()); }
 

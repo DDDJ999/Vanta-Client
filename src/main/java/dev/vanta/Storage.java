@@ -175,6 +175,7 @@ final class Storage {
         List<BlockPos> tries = new ArrayList<>();
         for (int n = 1; n <= 3; n++) for (Home.Chest c : near) for (Direction d : beside(c.side())) { BlockPos b = c.pos().relative(d, n); if (!tries.contains(b)) tries.add(b); }
         for (int r = 3; r <= 6; r++) for (int x = -r; x <= r; x++) for (int z = -r; z <= r; z++) if (Math.max(Math.abs(x), Math.abs(z)) == r) tries.add(h.offset(x, 0, z));
+        for (int y : new int[]{-1, 1, -2, 2, -3, 3}) for (int r = 2; r <= 6; r++) for (int x = -r; x <= r; x++) for (int z = -r; z <= r; z++) if (Math.max(Math.abs(x), Math.abs(z)) == r) tries.add(h.offset(x, y, z)); // home on a slope or in a hollow
         Set<BlockPos> keep = new HashSet<>(); // never in front of another chest
         for (var list : List.of(near, Home.chests())) for (Home.Chest c : list) for (int n = 1; n <= 2; n++) { keep.add(c.pos().relative(c.side(), n)); keep.add(c.stand()); }
         for (BlockPos b : tries) {

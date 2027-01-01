@@ -13,7 +13,8 @@ final class Care {
     /** The simplest pickaxe that gets something out of at least one of these, or null when no ordinary one does. */
     static Item pickFor(List<Block> l) { for (Item i : PICKS) for (Block b : l) if (Gear.safely(() -> !b.defaultBlockState().requiresCorrectToolForDrops() || new ItemStack(i).isCorrectToolForDrops(b.defaultBlockState()))) return i; return null; }
     private static int tools, meals; private static long toolsAt, mealsAt;
-    static void reset() { tools = meals = 0; }
+    static void reset() { tools = meals = 0; meal = null; failed.clear(); }
+    private static int looks; private static Item meal; private static final Map<Item, Long> failed = new HashMap<>();
 
     /** Home without a working tool: makes one, from nothing if need be. False when that isn't possible. */
     static boolean tool(LocalPlayer p) {
@@ -27,17 +28,22 @@ final class Care {
         Craft.need(i, i == Items.WOODEN_PICKAXE || i == Items.STONE_PICKAXE ? 2 : 1, "making a pickaxe"); Shift.startCraft(); return true;
     }
     /** Before going out: a pickaxe for the way, when all it has are used up. */
-    static boolean pick(LocalPlayer p) {
-        if (!Fighter.SELF.get() || !Shift.pickGone(p) || Craft.orders.size() > 6 || Craft.orders.stream().anyMatch(o -> o.why.equals("making a pickaxe"))) return false;
+    static boolean pick(LocalPlayer p) { return pick(p, false); }
+    static boolean pick(LocalPlayer p, boolean none) {
+        if (!Fighter.SELF.get() || !none && !Shift.pickGone(p) || Craft.orders.size() > 6 || Craft.orders.stream().anyMatch(o -> o.why.equals("making a pickaxe"))) return false;
         if (System.currentTimeMillis() - toolsAt > 3_600_000) tools = 0; if (++tools > 6) return false; toolsAt = System.currentTimeMillis();
-        Item i = Craft.stock(Items.IRON_INGOT) + Craft.bag(p, Items.IRON_INGOT) >= 3 ? Items.IRON_PICKAXE : Items.STONE_PICKAXE; Fighter.say("My pickaxes are used up, so I'm making a new one first."); Craft.need(i, i == Items.STONE_PICKAXE ? 2 : 1, "making a pickaxe"); return true;
+        Item i = Craft.stock(Items.IRON_INGOT) + Craft.bag(p, Items.IRON_INGOT) >= 3 ? Items.IRON_PICKAXE : Items.STONE_PICKAXE; Fighter.say("I have no pickaxe that still works, so I'm making one first."); Craft.need(i, i == Items.STONE_PICKAXE ? 2 : 1, "making a pickaxe"); return true;
     }
     /** Home without food: cooks or bakes what's there, or goes out for meat. */
     static boolean food(LocalPlayer p) {
+        if (Fighter.SELF.get() && !Home.chests().isEmpty() && !Craft.seen(p) && looks < 600) { looks++; if (Stock.look(p)) { Shift.note = "looking for something to eat"; return true; } } else looks = 0; // not "none at home" before it has looked
         if (!Fighter.SELF.get() || Home.chests().isEmpty() || (System.currentTimeMillis() - mealsAt > 3_600_000 ? meals = 1 : ++meals) > 8) return false; mealsAt = System.currentTimeMillis();
-        for (Item[] x : new Item[][]{{Items.COOKED_BEEF, Items.BEEF}, {Items.COOKED_PORKCHOP, Items.PORKCHOP}, {Items.COOKED_MUTTON, Items.MUTTON}, {Items.COOKED_CHICKEN, Items.CHICKEN}, {Items.COOKED_RABBIT, Items.RABBIT}, {Items.BAKED_POTATO, Items.POTATO}, {Items.BREAD, Items.WHEAT}}) {
-            int n = Craft.stock(x[1]) + Craft.bag(p, x[1]); if (x[0] == Items.BREAD) n /= 3; if (n < 4) continue;
-            Fighter.say("I'm out of food, so I'm making " + Craft.name(x[0]).toLowerCase(Locale.ROOT) + "."); Craft.need(x[0], Math.min(32, n), "cooking"); Shift.startCraft(); return true;
+        // something that didn't work out a moment ago isn't worth another try right away: 16 times "no room for a furnace" feeds nobody
+        long now = System.currentTimeMillis(); if (meal != null) { if (Craft.stock(meal) + Craft.bag(p, meal) == 0) failed.put(meal, now); meal = null; } failed.values().removeIf(t -> now - t > 20 * 60_000);
+        List<Item[]> ways = new ArrayList<>(List.of(Hunger.MEATS)); ways.add(new Item[]{Items.BAKED_POTATO, Items.POTATO}); Item[] bread = {Items.BREAD, Items.WHEAT}; ways.add(Craft.furnaces(p).isEmpty() ? 0 : ways.size(), bread); // bread needs no furnace
+        for (Item[] x : ways) {
+            if (failed.containsKey(x[0])) continue; int n = Craft.stock(x[1]) + Craft.bag(p, x[1]); if (x == bread) n = (n + 9 * (Craft.stock(Items.HAY_BLOCK) + Craft.bag(p, Items.HAY_BLOCK))) / 3; if (n < (x == bread ? 2 : 4)) continue;
+            meal = x[0]; Fighter.say("I'm out of food, so I'm making " + Craft.name(x[0]).toLowerCase(Locale.ROOT) + "."); Craft.need(x[0], Math.min(32, n), "cooking"); Shift.startCraft(); return true;
         }
         Fighter.say("I'm out of food and there's none at home, so I'm going hunting."); Craft.need(Items.COOKED_BEEF, 12, "getting food"); Shift.startCraft(); return true;
     }

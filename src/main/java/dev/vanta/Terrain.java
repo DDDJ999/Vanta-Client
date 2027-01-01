@@ -28,7 +28,7 @@ final class Terrain {
 
     /** Looks passable to Baritone but would stop the player. */
     static boolean fake(Block b, BlockState s) {
-        if (BuiltInRegistries.BLOCK.getKey(b).getNamespace().equals("minecraft") || s.is(Tags.Blocks.ORES)) return false;
+        if (s.is(Tags.Blocks.ORES) || BuiltInRegistries.BLOCK.getKey(b).getNamespace().equals("minecraft") && !(b instanceof AbstractCandleBlock || b instanceof LanternBlock || b instanceof FlowerPotBlock || b instanceof AbstractSkullBlock || b instanceof RodBlock || b instanceof ChainBlock || b instanceof SeaPickleBlock || b instanceof TurtleEggBlock || b instanceof BellBlock || b instanceof BrewingStandBlock || b instanceof ConduitBlock)) return false;
         try {
             var shape = s.getCollisionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO);
             if (shape.isEmpty() || Block.isShapeFullBlock(shape) || !s.isPathfindable(PathComputationType.LAND)) return false;
