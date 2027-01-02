@@ -37,7 +37,7 @@ final class Fighter {
     static final ModConfigSpec.EnumValue<Guard.Spawners> SPAWNERS;
     static final ModConfigSpec.IntValue STOP_HEALTH, LOGOUT_HEALTH, FLEE_HEALTH, BOSS_HEALTH, MAX_HOPS, LOOK, RADIUS, GOAL, HOURS, DEATHS, LOOT_RANGE, HUNT_GOAL, SMITH_KEEP, POT_COUNT, APART, AWAY, KEEP_LEVELS, BASE_SIZE;
     static final ModConfigSpec.ConfigValue<String> AI_URL, AI_MODEL;
-    static final ModConfigSpec.BooleanValue AI, AI_SOLVE, COLONY, ROUTINE_LOOP, CARRY_ON, CLEAN_AUTO, STOCK, COOKED, SWIM, INFUSE, STONES, EAT, TOTEM, ESCAPE, JUNK, NEARBY, BRIGHT, PARKOUR, DANGER, UNSTICK, BLOCKS, LOGOUT, ARRIVE_LOGOUT, HUD, RECONNECT, TRASH, LOOT_ANY, BACKPACK, BUILD_FIRST, KIT_PACK, UNLOAD, GEAR, SMITH, KIT, ROAD, POTS, AURA, WALL, RANGED, STAY, EVEN, GRAB, TEAM, SHARE_LOOT, FETCH, SELF, SLEEP, RTP, FINDER, FIND_MARK, MAP_HOME, MAP_WORK, MAP_DANGER, MAP_SPAWNER, MAP_LATER, MAP_DIED, ULTIMINE, CLOUD, WEAR, FLY, MELT, PROTECT, DOORS;
+    static final ModConfigSpec.BooleanValue AI, AI_SOLVE, COLONY, ROUTINE_LOOP, CARRY_ON, CLEAN_AUTO, STOCK, COOKED, SWIM, INFUSE, STONES, EAT, TOTEM, ESCAPE, JUNK, NEARBY, BRIGHT, PARKOUR, DANGER, UNSTICK, BLOCKS, LOGOUT, ARRIVE_LOGOUT, HUD, RECONNECT, TRASH, LOOT_ANY, BACKPACK, BUILD_FIRST, BUILD_HOP, KIT_PACK, UNLOAD, GEAR, SMITH, KIT, ROAD, POTS, AURA, WALL, RANGED, STAY, EVEN, GRAB, TEAM, SHARE_LOOT, FETCH, SELF, SLEEP, RTP, FINDER, FIND_MARK, MAP_HOME, MAP_WORK, MAP_DANGER, MAP_SPAWNER, MAP_LATER, MAP_DIED, ULTIMINE, CLOUD, WEAR, FLY, MELT, PROTECT, DOORS;
     static final ModConfigSpec.EnumValue<Hunger.Keep> KEEP_INV;
     static final ModConfigSpec.ConfigValue<List<? extends String>> ALWAYS, NEVER, MINE, CHESTS, KEEP, TOSS, BRING, HUNT, PREY, KIT_LIST, STOCK_LIST, CLEAN_LIST, ROUTINE, MOVING, BEFORE;
     static final ModConfigSpec.ConfigValue<String> HOME_POS, HOME_CMD, BACK_CMD, CHECKPOINT, TRASH_CMD, WEBHOOK, BIN, KIT_BOX, HOME_ON, POT_SOIL, POT_PLANT;
@@ -88,6 +88,7 @@ final class Fighter {
         STAY = b.comment("Farm from one spot, such as a mob farm, instead of walking after mobs").define("farmFromOneSpot", false);
         LOOT_RANGE = b.comment("How far to look for loot chests").defineInRange("lootRange", 64, 16, 160);
         LOOT_ANY = b.comment("With Lootr installed: also empty ordinary chests, which may belong to somebody").define("lootAnyChest", false);
+        BUILD_HOP = b.comment("Teleport around the building site when you're an admin, instead of climbing").define("hopWhileBuilding", true);
         BUILD_FIRST = b.comment("Collect everything for a building before the first block").define("collectBeforeBuilding", true);
         KIT_PACK = b.comment("Keep the road kit in the Sophisticated Backpack").define("kitInBackpack", true);
         BACKPACK = b.comment("Put things in your Sophisticated Backpack before going home").define("useBackpack", true);
@@ -257,7 +258,7 @@ final class Fighter {
         NeoForge.EVENT_BUS.addListener((InputEvent.Key e) -> key(e.getKey(), e.getScanCode(), -1, e.getAction())); NeoForge.EVENT_BUS.addListener((InputEvent.MouseButton.Pre e) -> key(-1, -1, e.getButton(), e.getAction()));
         NeoForge.EVENT_BUS.addListener((InputEvent.Key e) -> Care.touched()); NeoForge.EVENT_BUS.addListener((InputEvent.MouseButton.Pre e) -> Care.touched()); NeoForge.EVENT_BUS.addListener((ScreenEvent.KeyPressed.Pre e) -> Care.touched());
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ClientChatEvent e) -> { if (Talk.typed(e.getOriginalMessage())) e.setCanceled(true); });
-        NeoForge.EVENT_BUS.addListener((ClientChatReceivedEvent e) -> { var q = Minecraft.getInstance().player; if (q != null) try { if (Hunger.heard(e.getMessage()) || Go.heard(e.getMessage())) { e.setCanceled(true); return; } Find.heard(q, e.getMessage()); } catch (RuntimeException | LinkageError x) { Report.crashed(x); } });
+        NeoForge.EVENT_BUS.addListener((ClientChatReceivedEvent e) -> { var q = Minecraft.getInstance().player; if (q != null) try { if (Build.quiet(e.getMessage()) || Hunger.heard(e.getMessage()) || Go.heard(e.getMessage())) { e.setCanceled(true); return; } Find.heard(q, e.getMessage()); } catch (RuntimeException | LinkageError x) { Report.crashed(x); } });
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Pre e) -> { unwatch(); ticked(true); }); NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e) -> ticked(false)); NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, (ClientTickEvent.Post e) -> Glow.tick());
     }
     private static void ticked(boolean start) { Minecraft mc = Minecraft.getInstance(); long at = Cost.start();

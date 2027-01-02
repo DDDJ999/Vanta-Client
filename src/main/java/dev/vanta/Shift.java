@@ -249,6 +249,7 @@ final class Shift {
         var p = Minecraft.getInstance().player;
         if (Home.foreign()) { Fighter.say("That spot is on another server."); return; }
         int was = again ? pick : 0; pick = 0;
+        if (!again && !on && p != null) { Build.Saved b = Build.looked(p); if (b != null) { String r = Build.goOn(p, b); if (!build) Fighter.say(r); return; } } // it's looking at what it should go on with
         if (was == 7 || !again && !on && Goal.unfinished()) { startGoal(); return; }
         if (!again && !on && Memo.open() != null) { Memo.resume(); return; }
         if (was == 1 && Build.print != null && Build.site != null && Build.site.here(p)) { startBuild(); return; }

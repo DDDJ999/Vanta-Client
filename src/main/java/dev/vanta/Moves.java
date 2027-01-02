@@ -18,7 +18,7 @@ final class Moves {
     /** End of the tick: whatever moves the player before the next one is the server. */
     static void after(LocalPlayer p) { after = p == null ? null : p.position(); }
     private static void pulledBack(LocalPlayer p) {
-        if (Go.moving()) return; // it asked for that itself
+        if (Go.moving() || Build.hopping()) return; // it asked for that itself
         if (pulledFor > 0 && --pulledFor == 0) pulled = 0;
         double d = after == null ? 0 : after.distanceTo(p.position());
         if (d < 0.05 || d > 8 || p.isPassenger() || Dig.comingBack()) return; // blocks that come back push the player around too

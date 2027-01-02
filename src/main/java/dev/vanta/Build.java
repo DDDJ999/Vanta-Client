@@ -114,13 +114,38 @@ final class Build {
     private static Path file() { return Report.folder().resolve("building.txt"); }
     static void keep() {
         if (print == null || site == null || from == null) return; String s = String.join("\n", "1", Fighter.HOME_ON.get(), site.dim(), site.pos().getX() + " " + site.pos().getY() + " " + site.pos().getZ(), clearing ? "clear" : "", from.toString(), print.w + " " + print.h + " " + print.l + " " + Arrays.hashCode(print.at));
+        try { Files.createDirectories(folder2()); Files.writeString(folder2().resolve(key(site)), s); } catch (IOException e) { /* the other note is the one that counts */ }
         try { Files.createDirectories(file().getParent()); Path t = file().resolveSibling("building.new"); Files.writeString(t, s); Files.move(t, file(), java.nio.file.StandardCopyOption.REPLACE_EXISTING); } catch (IOException e) { RunLog.add("Couldn't note down the build: " + e.getMessage()); }
     }
     static String noted() { try { return Files.exists(file()) ? Path.of(Files.readAllLines(file()).get(5)).getFileName().toString().replaceFirst("\\.[a-z]+$", "") : ""; } catch (IOException | RuntimeException e) { return ""; } }
     static void forget() { try { Files.deleteIfExists(file()); } catch (IOException e) { /* it's only a note */ } }
+    // Every building that isn't finished is kept, also when something else was started meanwhile
+    private static Path folder2() { return Report.folder().resolve("unfinished"); }
+    private static String key(Home.Spot s) { return (s.dim() + "_" + s.pos().getX() + "_" + s.pos().getY() + "_" + s.pos().getZ()).replaceAll("[^a-zA-Z0-9_-]", "-") + ".txt"; }
+    /** Finished: nothing to go on with any more */
+    private static void over() { forget(); if (site != null) try { Files.deleteIfExists(folder2().resolve(key(site))); } catch (IOException e) { /* it's only a note */ } }
+    record Saved(Path note, String name, Home.Spot at, int w, int h, int l) { net.minecraft.world.phys.AABB box() { BlockPos o = at.pos(); return new net.minecraft.world.phys.AABB(o.getX(), o.getY(), o.getZ(), o.getX() + w, o.getY() + h, o.getZ() + l); } }
+    private static List<Saved> saved = List.of(); private static long savedAt;
+    /** The unfinished buildings on this server and in this dimension */
+    static List<Saved> unfinished(LocalPlayer p) {
+        if (System.currentTimeMillis() - savedAt > 1000) { savedAt = System.currentTimeMillis(); List<Path> f = new ArrayList<>(); if (Files.exists(file())) f.add(file()); if (Files.isDirectory(folder2())) try (var s = Files.list(folder2())) { s.forEach(f::add); } catch (IOException e) { /* then just the one */ }
+            List<Saved> l = new ArrayList<>(); Set<Home.Spot> had = new HashSet<>(); for (Path x : f) try { List<String> a = Files.readAllLines(x); String[] q = a.get(3).split(" "), d = a.get(6).split(" "); Home.Spot s = new Home.Spot(a.get(2), new BlockPos(Integer.parseInt(q[0]), Integer.parseInt(q[1]), Integer.parseInt(q[2]))); if (!a.get(1).equals(Fighter.HOME_ON.get()) || !Files.exists(Path.of(a.get(5))) || !had.add(s)) continue; l.add(new Saved(x, called(Path.of(a.get(5))), s, Integer.parseInt(d[0]), Integer.parseInt(d[1]), Integer.parseInt(d[2]))); } catch (IOException | RuntimeException e) { /* one odd note */ } saved = l; }
+        return saved.stream().filter(s -> s.at.here(p)).toList();
+    }
+    private static String called(Path f) { String id = f.getFileName().toString().replaceFirst("\\.[a-z]+$", ""); for (String g : Houses.GROUPS) for (Houses.House h : Houses.of(g)) if (h.id().equals(id)) return h.name(); return id.replace('_', ' '); }
+    /** The unfinished building the player stands in or looks at, or null */
+    static Saved looked(LocalPlayer p) {
+        net.minecraft.world.phys.Vec3 e = p.getEyePosition(), to = e.add(p.getLookAngle().scale(160)); Saved best = null; double near = 1e9;
+        for (Saved s : unfinished(p)) { var b = s.box().inflate(3); double d = b.contains(e) ? 0 : b.clip(e, to).map(v -> v.distanceTo(e)).orElse(1e9); if (d < near) { near = d; best = s; } } return best;
+    }
+    /** That one, or else the closest */
+    static Saved pick(LocalPlayer p) { Saved s = looked(p); return s != null ? s : unfinished(p).stream().min(Comparator.comparingDouble(x -> x.box().getCenter().distanceTo(p.position()))).orElse(null); }
+    /** Goes on with this one. What was going on stops. */
+    static String goOn(LocalPlayer p, Saved s) { if (Shift.build && print != null && site != null && site.equals(s.at)) return "I'm building " + s.name + " already."; if (Shift.on) Shift.stop("Stopped, to go on building."); String no = recall(s.note); if (no != null) return no.isEmpty() ? "I can't pick " + s.name + " up again." : no; savedAt = 0; Shift.startBuild(); return Shift.build ? "Going on with " + s.name + "." : "I couldn't go on with " + s.name + "."; }
     /** The build from before a restart, if there is one on this server. Null when it's ready to go on, otherwise why not, "" when there's none. */
-    static String recall() {
-        List<String> l; try { if (!Files.exists(file())) return ""; l = Files.readAllLines(file()); } catch (IOException e) { return ""; }
+    static String recall() { return recall(file()); }
+    private static String recall(Path note) {
+        List<String> l; try { if (!Files.exists(note)) return ""; l = Files.readAllLines(note); } catch (IOException e) { return ""; }
         try {
             if (l.size() < 6 || !l.get(0).equals("1") || !l.get(1).equals(Fighter.HOME_ON.get())) return ""; String[] a = l.get(3).split(" "); Path f = Path.of(l.get(5)); if (!Files.exists(f)) return "I was building " + f.getFileName() + ", but that file is gone.";
             Print b = read(f); if (b == null) return "I was building " + f.getFileName() + ", but I can't read it any more: " + problem;
@@ -129,7 +154,7 @@ final class Build {
         } catch (RuntimeException e) { forget(); return ""; }
     }
     private static void fresh(Print b, Home.Spot s) {
-        collected = told2 = false; sum = ""; kinds = lacks = 0; settled.clear(); never.clear(); hole = null; holeFor = 0; filled.clear(); turns.clear(); tested.clear(); easy.clear(); lean = false; tired = 0; least = 1 << 30; paceAt = 0;
+        collected = told2 = false; sum = ""; kinds = lacks = 0; settled.clear(); never.clear(); leave.clear(); slips.clear(); noWay.clear(); hole = null; holeFor = 0; filled.clear(); turns.clear(); tested.clear(); easy.clear(); lean = false; tired = 0; least = 1 << 30; paceAt = 0;
         print = b; from = source; site = s; asked = clearing = sent = loose = false; left = -1; total = rounds = 0; dry = idle = loads = 0; last = low = 1 << 30; since = 0; packed = false; bad.clear(); cantGet.clear(); load = null;
         for (int k : b.at) if (k != 0 && b.it(k) != null) total++;
     }
@@ -254,7 +279,7 @@ final class Build {
         if (packed) return "go"; // it may still be healing or getting dressed
         if (!Craft.ready()) return null;
         Pots.shopping = null; Map<Item, Integer> m = missing(p, 22);
-        if (left == 0) never.clear(); if (left == 0 || loads > 0 && left >= last && barred == left) { forget(); return finished() + (left == 0 ? sum : ""); }
+        if (left == 0) never.clear(); if (left == 0 || loads > 0 && left >= last && barred == left) { over(); return finished() + (left == 0 ? sum : ""); }
         if (!back) { /* still the same visit: this runs once a tick */ } else if (loads > 0 && left >= last) { if (++dry >= 3) return "later:I'm stuck on the last " + left + " blocks of " + print.name + ". " + (cantGet.isEmpty() ? "" : "I couldn't get " + names(cantGet) + "."); loose = true; } else dry = 0; last = left; back = false;
         // whatever isn't in the chests gets made or fetched first, all of it on one round
         if (!Craft.ready()) return null;
@@ -284,8 +309,10 @@ final class Build {
         Shift.note = "building " + print.name + (left >= 0 && total > 0 ? ", " + (100 - 100 * left / Math.max(1, total)) + "%" : "");
         packed = false; back = true; if (!site.here(p)) { leave(); return "I'm not where the building goes"; }
         if (left >= 0 && left < low) { low = left; since = 0; } else if (++since > 6000) { since = 0; BaritoneLink.command("cancel"); leave(); return "the blocks don't stay here"; }
+        if (hops(p) && !hands && rest == 0) { // layer by layer, straight to a good place to stand: no scaffolding and no looking for a way
+            if (++checkAt % 20 != 1) return null; missing(p, 0); if (left == 0 && junk(p) == null) { sum = checked(p); missing(p, 0); if (left == 0) return "It's finished"; } BaritoneLink.command("cancel"); clean = false; junkAt = junkRest = 0; hands = true; placed = 0; cell = null; queue.clear(); return null; }
         if (hands) { Boolean r = hand(p); if (r == null) return null; hands = false; sent = false; if (!r) { missing(p, 0); return "I need more blocks"; } rest = 0; return null; }
-        if (rest > 0) { rest--; return null; }
+        if (rest > 0) { rest--; return null; } if (hops(p)) return null;
         if (!sent) { sent = true; idle = 0; if (!go(p)) return "Baritone didn't take the blueprint."; return null; }
         if (++checkAt % (print.at.length > 200_000 ? 600 : 100) == 0) missing(p, 0);
         if (BaritoneLink.working()) { idle = 0; return null; }
@@ -308,9 +335,9 @@ final class Build {
     private static BlockPos hole; private static int holeFor; private static final Set<BlockPos> filled = new HashSet<>();
     /** Ground that got dug away while walking around, under something that has to stand on it: a block goes back in. */
     private static Boolean fill(LocalPlayer p) {
-        if (++holeFor > 300 || !p.level().getBlockState(hole).canBeReplaced()) { filled.add(hole); never.remove(hole.above()); RunLog.add("Filled the ground at " + hole.toShortString()); hole = null; holeFor = 0; BaritoneLink.command("cancel"); placed++; return null; }
-        int s = -1; for (int k = 0; k < 36 && s < 0; k++) { ItemStack q = p.getInventory().getItem(k); if (q.is(net.minecraft.tags.ItemTags.DIRT) || q.is(net.minecraft.tags.ItemTags.STONE_CRAFTING_MATERIALS) || q.is(Items.NETHERRACK) || q.is(Items.STONE)) s = k; } if (s < 0) { filled.add(hole); hole = null; holeFor = 0; return null; }
-        if (p.getBoundingBox().intersects(new net.minecraft.world.phys.AABB(hole)) || p.getEyePosition().distanceTo(net.minecraft.world.phys.Vec3.atCenterOf(hole)) > 4.2) { if (holeFor % 40 == 1) for (Direction d : Direction.Plane.HORIZONTAL) { BlockPos q = hole.relative(d, 2).above(); if (p.level().getBlockState(q).getCollisionShape(p.level(), q).isEmpty() && p.level().getBlockState(q.above()).getCollisionShape(p.level(), q.above()).isEmpty() && !p.level().getBlockState(q.below()).canBeReplaced()) { BaritoneLink.command("goto " + q.getX() + " " + q.getY() + " " + q.getZ()); break; } } return null; }
+        if (++holeFor > 300 || !p.level().getBlockState(hole).canBeReplaced()) { filled.add(hole); never.remove(hole.above()); if (!helper) RunLog.add("Filled the ground at " + hole.toShortString()); if (helper) junkRest = 300; helper = false; clean = false; junkAt = 0; hole = null; holeFor = 0; BaritoneLink.command("cancel"); placed++; return null; }
+        int s = -1; for (int k = 0; k < 36 && s < 0; k++) { ItemStack q = p.getInventory().getItem(k); if (q.is(net.minecraft.tags.ItemTags.DIRT) || q.is(net.minecraft.tags.ItemTags.STONE_CRAFTING_MATERIALS) || q.is(Items.NETHERRACK) || q.is(Items.STONE)) s = k; } if (s < 0 && helper) for (int k = 0; k < 36; k++) { ItemStack q = p.getInventory().getItem(k); if (q.getItem() instanceof BlockItem b && plain(b.getBlock().defaultBlockState()) && !b.getBlock().defaultBlockState().hasBlockEntity() && (s < 0 || q.getCount() > p.getInventory().getItem(s).getCount())) s = k; } if (s < 0) { filled.add(hole); helper = false; hole = null; holeFor = 0; return null; }
+        if (p.getBoundingBox().intersects(new net.minecraft.world.phys.AABB(hole)) || p.getEyePosition().distanceTo(net.minecraft.world.phys.Vec3.atCenterOf(hole)) > 4.2) { if (hops(p) && hop(p, hole, 4) >= 0) return null; if (holeFor % 40 == 1) for (Direction d : Direction.Plane.HORIZONTAL) { BlockPos q = hole.relative(d, 2).above(); if (p.level().getBlockState(q).getCollisionShape(p.level(), q).isEmpty() && p.level().getBlockState(q.above()).getCollisionShape(p.level(), q.above()).isEmpty() && !p.level().getBlockState(q.below()).canBeReplaced()) { BaritoneLink.command("goto " + q.getX() + " " + q.getY() + " " + q.getZ()); break; } } return null; }
         if (BaritoneLink.working()) { BaritoneLink.command("cancel"); return null; } if (p.containerMenu != p.inventoryMenu) { p.closeContainer(); return null; } if (holeFor % Math.max(6, Lag.gap()) != 0) return null;
         if (s >= 9) { Gear.click(p, p.inventoryMenu, s, 8, net.minecraft.world.inventory.ClickType.SWAP); return null; } if (p.getInventory().selected != s) { p.getInventory().selected = s; return null; }
         var at = net.minecraft.world.phys.Vec3.atBottomCenterOf(hole); Fighter.look(p, at); Minecraft.getInstance().gameMode.useItemOn(p, net.minecraft.world.InteractionHand.MAIN_HAND, new BlockHitResult(at, Direction.UP, hole.below(), false)); p.swing(net.minecraft.world.InteractionHand.MAIN_HAND); return null;
@@ -318,7 +345,9 @@ final class Build {
     /** Null while at it. True when it placed something, false when there was nothing it could do. */
     private static Boolean hand(LocalPlayer p) {
         Shift.note = "building " + print.name + (left >= 0 && total > 0 ? ", " + (100 - 100 * left / Math.max(1, total)) + "%" : "");
-        if (hole != null) return fill(p);
+        if (goal != null && p.position().distanceTo(goal) < 0.9) { goal = null; hopFor = 0; hopFails = 0; } // there. What it does next may move it again
+        if (air && goal == null && (p.onGround() || p.getY() < airY - 1.6)) { if (p.onGround()) air = false; else { land(p); rest = 0; return null; } }
+        if (hole != null) return fill(p); if (hops(p)) { Boolean c = clear(p); if (c == null) return null; }
         if (cell == null) {
             BlockPos o = site.pos(); double top = 1e9; BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos(); int n = 0;
             if (queue.isEmpty()) { for (int y = 0; y < print.h; y++) for (int z = 0; z < print.l; z++) for (int x = 0; x < print.w; x++) {
@@ -328,44 +357,99 @@ final class Build {
             for (var it = queue.iterator(); it.hasNext(); ) { // the closest of those
                 BlockPos c = it.next(); int x = c.getX() - o.getX(), y = c.getY() - o.getY(), z = c.getZ() - o.getZ(); BlockState w = print.get(x, y, z); done(p, c, x, y, z, w); int b = bad.getOrDefault(c, 0);
                 if (there.get((y * print.l + z) * print.w + x) || b >= 3 || !has(p, c, w) || !support(p, c, w)) { it.remove(); continue; }
-                double d = Math.abs(c.getY() - p.getY()) * 4 + b * 400 + Math.sqrt(c.distToCenterSqr(p.position())); if (d < top) { top = d; cell = c; }
+                double d = hops(p) ? b * 4000 + y * 60 + Math.sqrt(c.distToCenterSqr(p.position())) + (stands(p.getX(), p.getY(), p.getZ(), c, 4.3) ? 0 : 30) : Math.abs(c.getY() - p.getY()) * 4 + b * 400 + Math.sqrt(c.distToCenterSqr(p.position())); if (d < top) { top = d; cell = c; }
             }
-            if (cell != null) queue.remove(cell); else if (n == 0 && placed > 0) { return true; } if (cell == null) { if (walking) { BaritoneLink.command("cancel"); walking = false; } return placed > 0; }
+            if (cell != null) queue.remove(cell); else if (n == 0 && placed > 0) { return true; } if (cell == null) { land(p); if (walking) { BaritoneLink.command("cancel"); walking = false; } return placed > 0; }
             handFor = aim = pressed = 0; clicked = null;
         }
         BlockPos o = site.pos(); int x = cell.getX() - o.getX(), y = cell.getY() - o.getY(), z = cell.getZ() - o.getZ(); BlockState want = print.get(x, y, z); Item i = item(want);
-        done(p, cell, x, y, z, want); if (there.get((y * print.l + z) * print.w + x)) { bad.merge(cell, 1, Integer::sum); for (Direction d : Direction.values()) if (never.remove(cell.relative(d))) bad.remove(cell.relative(d)); placed++; left--; cell = null; return null; } // counts only if the server takes it away again
+        done(p, cell, x, y, z, want); if (there.get((y * print.l + z) * print.w + x)) { bad.merge(cell, 1, Integer::sum); for (Direction d : Direction.values()) { BlockPos q = cell.relative(d); if (never.remove(q) | noWay.remove(q)) bad.remove(q); } placed++; left--; cell = null; return null; } // counts only if the server takes it away again
         if (dug > 0) { // what it dug out comes along again
             var it = p.level().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(cell).inflate(3), k -> k.getItem().is(i));
             if (--dug == 0 || Craft.bag(p, i) > had || it.isEmpty() && dug < 140) { dug = 0; BaritoneLink.command("cancel"); return null; }
-            if (dug % 40 == 0 && !it.isEmpty()) BaritoneLink.command("goto " + it.get(0).getBlockX() + " " + it.get(0).getBlockY() + " " + it.get(0).getBlockZ()); return null;
+            if (dug % 40 == 0 && !it.isEmpty() && hops(p)) { var q = it.get(0); if (q.onGround()) to(p, q.getX(), q.getY(), q.getZ()); return null; } if (dug % 40 == 0 && !it.isEmpty()) BaritoneLink.command("goto " + it.get(0).getBlockX() + " " + it.get(0).getBlockY() + " " + it.get(0).getBlockZ()); return null;
         }
         if (++handFor > (walking ? 400 : 60) || turning == null && !has(p, cell, want)) { failed(p, walking ? "couldn't get there" : "the server didn't take it"); if (walking) BaritoneLink.command("cancel"); walking = false; return null; }
-        if (!stands(p.getX(), p.getY(), p.getZ(), cell, 4.3) || p.getBoundingBox().intersects(new net.minecraft.world.phys.AABB(cell)) ) { if (!walking || handFor % 60 == 59 && !BaritoneLink.working()) { near(cell, want, walking); walking = true; } if (DEBUG && handFor % 20 == 5) System.out.println("[AUTOTEST] hand " + handFor + " " + cell.toShortString() + " from " + p.position() + " working " + BaritoneLink.working() + " " + BaritoneLink.goal()); aim = 0; return null; }
+        if (!stands(p.getX(), p.getY(), p.getZ(), cell, 4.3) || p.getBoundingBox().intersects(new net.minecraft.world.phys.AABB(cell)) ) { if (!walking && hops(p)) { int r = hop(p, cell, 4.2); if (r >= 0) { if (r == 0) handFor--; aim = 0; return null; } } if (!walking || handFor % 60 == 59 && !BaritoneLink.working()) { near(cell, want, walking); walking = true; } if (DEBUG && handFor % 20 == 5) System.out.println("[AUTOTEST] hand " + handFor + " " + cell.toShortString() + " from " + p.position() + " working " + BaritoneLink.working() + " " + BaritoneLink.goal()); aim = 0; return null; }
         if (walking) { walking = false; handFor = 0; BaritoneLink.command("cancel"); return null; }
         if (turning != null) { // out with it, and once more
-            if (!turning.equals(cell) || p.level().getBlockState(cell).canBeReplaced() || ++digFor > 200) { if (turning.equals(cell)) { turns.merge(cell, 1, Integer::sum); if (digFor <= 200) { dug = 201; had = Craft.bag(p, i); } } turning = null; handFor = 0; aim = 0; return null; }
+            if (!turning.equals(cell) || p.level().getBlockState(cell).canBeReplaced() || ++digFor > 200) { if (turning.equals(cell)) { turns.merge(cell, 1, Integer::sum); if (digFor <= 200 && again) { dug = 201; had = Craft.bag(p, i); } } turning = null; handFor = 0; aim = 0; return null; }
             handFor = 0; BlockState now = p.level().getBlockState(cell); int at = p.getInventory().selected; float v = p.getInventory().getItem(at).getDestroySpeed(now); for (int k = 0; k < 9; k++) { ItemStack tool = p.getInventory().getItem(k); if (Gear.works(tool) && tool.getDestroySpeed(now) > v) { v = tool.getDestroySpeed(now); at = k; } } if (p.getInventory().selected != at) { p.getInventory().selected = at; return null; }
             Base.allow(cell); Fighter.look(p, net.minecraft.world.phys.Vec3.atCenterOf(cell)); Minecraft.getInstance().gameMode.continueDestroyBlock(cell, Direction.UP); p.swing(net.minecraft.world.InteractionHand.MAIN_HAND); return null;
         }
-        if (!p.onGround() || p.getDeltaMovement().horizontalDistance() > 0.05 || handFor % Math.max(3, Lag.gap()) != 0) return null;
+        if (!p.onGround() && !air || p.getDeltaMovement().horizontalDistance() > 0.05 || aim == 0 && !air && handFor % (hops(p) ? Math.max(2, Lag.gap() / 2) : Math.max(3, Lag.gap())) != 0) return null;
         if (p.containerMenu != p.inventoryMenu) { p.closeContainer(); return null; }
         BlockState now = p.level().getBlockState(cell); if (crooked(now, want)) { // it's there, but not the way it should be
             var mid = net.minecraft.world.phys.Vec3.atCenterOf(cell);
             if (off(now, want, true) == 0 && !want.hasProperty(BlockStateProperties.SLAB_TYPE)) { handFor = 0; if (now == clicked && ++waited % 10 != 0) return null; if (now == clicked) pressed += 10; clicked = now; if (++pressed > 60) { pressed = 0; settled.add(cell); return null; } handFor = 0; Fighter.look(p, mid); Direction f = Direction.getNearest(p.getEyePosition().subtract(mid).x, p.getEyePosition().subtract(mid).y, p.getEyePosition().subtract(mid).z); Minecraft.getInstance().gameMode.useItemOn(p, net.minecraft.world.InteractionHand.MAIN_HAND, new BlockHitResult(mid, f, cell, false)); p.swing(net.minecraft.world.InteractionHand.MAIN_HAND); return null; }
             if (now.hasBlockEntity() && !Base.own(cell) || turns.getOrDefault(cell, 0) >= 3) { settled.add(cell); return null; } // somebody's things may be in it
-            turning = cell; digFor = 0; return null;
+            turning = cell; digFor = 0; again = true; return null;
         }
-        if (!now.canBeReplaced() && now.getBlock() != want.getBlock()) { turning = cell; digFor = 0; return null; } // something else is there
+        if (!now.canBeReplaced() && now.getBlock() != want.getBlock()) { turning = cell; digFor = 0; again = false; return null; } // something else is there
         int s = -1; for (int k = 0; k < 36 && s < 0; k++) if (p.getInventory().getItem(k).is(i)) s = k; if (s < 0) return null;
         if (s >= 9) { Gear.click(p, p.inventoryMenu, s, 8, net.minecraft.world.inventory.ClickType.SWAP); return null; }
         p.getInventory().selected = s;
-        if (aim == 0) { if (!plan(p, want, p.getInventory().getItem(s))) { if (hollow(p, cell)) { cell = null; holeFor = 0; return null; } if (bad.getOrDefault(cell, 0) == 2) never.add(cell); failed(p, "no way to place it like that"); return null; } aim = 1; }
+        if (aim == 0) { if (!plan(p, want, p.getInventory().getItem(s))) { if (prop(p, want)) { cell = null; return null; } if (hollow(p, cell)) { cell = null; holeFor = 0; return null; } noWay.add(cell); if (bad.getOrDefault(cell, 0) == 2) never.add(cell); failed(p, "no way to place it like that"); return null; } aim = hops(p) && plain(want) ? 2 : 1; }
         p.setYRot(yaw); p.setXRot(pitch); if (aim++ < 2) return null; // the server has to know where it looks before it places
         boolean sneak = sneaks(want, p.level().getBlockState(hit.getBlockPos())), was = p.input.shiftKeyDown; if (sneak) { p.input.shiftKeyDown = true; Pots.sneak(true); }
         Minecraft.getInstance().gameMode.useItemOn(p, net.minecraft.world.InteractionHand.MAIN_HAND, hit); p.input.shiftKeyDown = was; if (sneak) Pots.sneak(false); p.swing(net.minecraft.world.InteractionHand.MAIN_HAND); aim = 0; return null;
     }
-    private static BlockPos turning; private static int digFor, dug, had, pressed, waited; private static BlockState clicked;
+    // ---------------------------------------------------------------- an admin doesn't climb: it hops to where it can stand
+
+    static boolean hops(LocalPlayer p) { return Fighter.BUILD_HOP.get() && Home.admin(p) && hopFails < 12; }
+    private static net.minecraft.world.phys.Vec3 goal; private static int hopFor, hopFails; static int hopsMade; private static long hoppedAt;
+    private static void to(LocalPlayer p, double x, double y, double z) { hoppedAt = System.currentTimeMillis(); hopsMade++; p.connection.sendCommand(String.format(Locale.ROOT, "tp %.2f %.2f %.2f", x, y, z)); }
+    /** The "Teleported ..." lines of these hops would fill the chat */
+    static boolean hopping() { return System.currentTimeMillis() - hoppedAt < 1500; }
+    static boolean quiet(net.minecraft.network.chat.Component c) { return System.currentTimeMillis() - hoppedAt < 3000 && c.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents t && t.getKey().startsWith("commands.teleport.success"); }
+    /** 1 when it got there, 0 while it's on its way, -1 when there's no place to stand */
+    private static int hop(LocalPlayer p, BlockPos b, double reach) {
+        if (goal != null) { if (p.position().distanceTo(goal) < 0.7) { goal = null; hopFor = 0; hopFails = 0; return 1; } if (++hopFor < 15 + Lag.gap() * 2) return 0; if (DEBUG) System.out.println("[AUTOTEST] hop failed " + hopFails + " to " + goal + " air " + air + " for " + b.toShortString() + ", is at " + p.position() + " ground " + p.onGround()); slips.add(BlockPos.containing(goal)); goal = null; hopFor = 0; return ++hopFails < 12 ? 0 : -1; }
+        if (p.onGround()) ground = p.position(); goal = place(p, b, reach); air = goal == null; hopFor = 0; if (air) { goal = beside(p, b); if (DEBUG) System.out.println("[AUTOTEST] hover for " + b.toShortString() + " " + print.get(b.getX() - site.pos().getX(), b.getY() - site.pos().getY(), b.getZ() - site.pos().getZ()) + " at " + goal); } if (goal == null) { air = false; if (DEBUG) System.out.println("[AUTOTEST] no place at all for " + b.toShortString()); return -1; } airY = goal.y; if (BaritoneLink.working()) BaritoneLink.command("cancel"); to(p, goal.x, goal.y, goal.z); return 0;
+    }
+    private static final Set<BlockPos> noWay = new HashSet<>(); // can't be placed the right way round yet: again when something next to it is there
+    private static final Set<BlockPos> slips = new HashSet<>(); private static boolean air; private static double airY; private static net.minecraft.world.phys.Vec3 ground;
+    /** Nowhere to stand: next to it in the air, just long enough to place it */
+    private static net.minecraft.world.phys.Vec3 beside(LocalPlayer p, BlockPos b) {
+        net.minecraft.world.phys.Vec3 best = null; double top = 1e9; var at = new net.minecraft.world.phys.AABB(b).inflate(0.05);
+        for (int y = -3; y <= 2; y++) for (int x = -3; x <= 3; x++) for (int z = -3; z <= 3; z++) { BlockPos f = b.offset(x, y, z); if (!p.level().isLoaded(f) || !p.level().getFluidState(f).isEmpty()) continue; var v = net.minecraft.world.phys.Vec3.atBottomCenterOf(f); var body = p.getDimensions(net.minecraft.world.entity.Pose.STANDING).makeBoundingBox(v); if (body.intersects(at) || !stands(v.x, v.y, v.z, b, 3.9) || !p.level().noCollision(p, body.deflate(0.01))) continue; double d = Math.abs(Math.hypot(x, z) - 2) + Math.abs(y) * 0.6 + v.distanceTo(p.position()) * 0.01; if (d < top) { top = d; best = v; } }
+        return best;
+    }
+    /** Back onto solid ground after that */
+    private static void land(LocalPlayer p) { if (!air) return; air = false; goal = null; if (!p.onGround() && ground != null) to(p, ground.x, ground.y, ground.z); }
+    /** Where the feet would be on top of this block, or nothing when nobody can stand there */
+    private static net.minecraft.world.phys.Vec3 feet(LocalPlayer p, BlockPos f) {
+        var l = p.level(); BlockState s = l.getBlockState(f), u = l.getBlockState(f.below()); var a = s.getCollisionShape(l, f); double y = f.getY();
+        if (!a.isEmpty()) { double t = a.max(Direction.Axis.Y); if (t >= 1) return null; y += t; } else { var c = u.getCollisionShape(l, f.below()); if (c.isEmpty() || c.max(Direction.Axis.Y) != 1) return null; }
+        if (!s.getFluidState().isEmpty() || !l.getFluidState(f.above()).isEmpty() || s.is(net.minecraft.tags.BlockTags.FIRE) || s.is(Blocks.SWEET_BERRY_BUSH) || u.is(Blocks.MAGMA_BLOCK) || u.is(Blocks.CACTUS) || u.is(net.minecraft.tags.BlockTags.CAMPFIRES) || u.is(Blocks.FARMLAND)) return null;
+        var v = new net.minecraft.world.phys.Vec3(f.getX() + 0.5, y, f.getZ() + 0.5); var body = p.getDimensions(net.minecraft.world.entity.Pose.STANDING).makeBoundingBox(v); return !slips.contains(f) && !s.is(net.minecraft.tags.BlockTags.CLIMBABLE) && l.noCollision(p, body.deflate(0.01)) && !l.noCollision(p, body.deflate(0.1, 0, 0.1).move(0, -0.06, 0)) ? v : null; // a ladder has a top, but nobody can stand on it
+    }
+    private static net.minecraft.world.phys.Vec3 place(LocalPlayer p, BlockPos b, double reach) {
+        net.minecraft.world.phys.Vec3 best = null; double top = -1e9; BlockPos o = site.pos(); var at = new net.minecraft.world.phys.AABB(b);
+        for (int y = -6; y <= 4; y++) for (int x = -4; x <= 4; x++) for (int z = -4; z <= 4; z++) {
+            BlockPos f = b.offset(x, y, z); if (!p.level().isLoaded(f)) continue; var v = feet(p, f); if (v == null || !stands(v.x, v.y, v.z, b, reach)) continue; var body = p.getDimensions(net.minecraft.world.entity.Pose.STANDING).makeBoundingBox(v); if (body.intersects(at) || b.equals(f.below()) && !b.equals(junk)) continue;
+            boolean free = true; for (int k = 0; k < 2; k++) { BlockPos q = f.above(k); BlockState w = print.get(q.getX() - o.getX(), q.getY() - o.getY(), q.getZ() - o.getZ()); free &= w.isAir() || item(w) == null || !p.level().getBlockState(q).canBeReplaced(); }
+            int n = 0, k = 0; for (BlockPos q : queue) { if (++k > 80) break; if (q.getY() <= b.getY() + 1 && stands(v.x, v.y, v.z, q, 4.2) && !body.intersects(new net.minecraft.world.phys.AABB(q))) n++; }
+            double d = n + (free ? 12 : 0) - v.distanceTo(p.position()) * 0.1; if (d > top) { top = d; best = v; }
+        }
+        return best;
+    }
+    // Hills, old scaffolding and leaves where the blueprint has nothing. From the top down. Chests, torches and plants stay.
+    private static final Set<BlockPos> leave = new HashSet<>(); private static BlockPos junk; private static int junkFor, junkAt, junkRest; private static boolean clean;
+    private static BlockPos junk(LocalPlayer p) {
+        BlockPos o = site.pos(), best = null; double top = 1e9; BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos();
+        for (int y = print.h - 1; y >= 0 && best == null; y--) for (int z = 0; z < print.l; z++) for (int x = 0; x < print.w; x++) { if (print.at[(y * print.l + z) * print.w + x] != 0) continue; m.set(o.getX() + x, o.getY() + y, o.getZ() + z); if (!p.level().isLoaded(m)) continue; BlockState s = p.level().getBlockState(m); if (s.isAir() || s.canBeReplaced() || s.hasBlockEntity() || s.getDestroySpeed(p.level(), m) < 0 || s.getCollisionShape(p.level(), m).isEmpty() || leave.contains(m)) continue; double d = m.distToCenterSqr(p.position()); if (d < top) { top = d; best = m.immutable(); } }
+        return best;
+    }
+    /** Null while it digs, true when there's nothing in the way */
+    private static Boolean clear(LocalPlayer p) {
+        if (junk == null) { if (clean && ++junkAt % 400 != 0 || cell != null || !clean && ++junkAt < junkRest) return true; junkRest = 0; junk = junk(p); junkFor = 0; clean = junk == null; if (clean) return true; }
+        BlockState s = p.level().getBlockState(junk); if (s.isAir() || s.canBeReplaced()) { junk = null; placed++; return null; } if (++junkFor > 300) { leave.add(junk); junk = null; return null; }
+        if (p.getEyePosition().distanceTo(net.minecraft.world.phys.Vec3.atCenterOf(junk)) > 4.3) { int r = hop(p, junk, 4.1); if (r < 0) { leave.add(junk); junk = null; } return null; } if (goal != null) return null; boolean own = p.blockPosition().below().equals(junk) || BlockPos.containing(p.getX(), p.getY() - 0.2, p.getZ()).equals(junk); // floating: it stands on the thing it takes away, and hops on before it falls
+        if (p.containerMenu != p.inventoryMenu) { p.closeContainer(); return null; } int at = p.getInventory().selected; float v = p.getInventory().getItem(at).getDestroySpeed(s); for (int k = 0; k < 9; k++) { ItemStack tool = p.getInventory().getItem(k); if (Gear.works(tool) && tool.getDestroySpeed(s) > v) { v = tool.getDestroySpeed(s); at = k; } } if (p.getInventory().selected != at) { p.getInventory().selected = at; return null; }
+        if (own) { air = true; airY = p.getY(); } Base.allow(junk); Fighter.look(p, net.minecraft.world.phys.Vec3.atCenterOf(junk)); Minecraft.getInstance().gameMode.continueDestroyBlock(junk, Direction.UP); p.swing(net.minecraft.world.InteractionHand.MAIN_HAND); return null;
+    }
+    private static boolean again; private static BlockPos turning; private static int digFor, dug, had, pressed, waited; private static BlockState clicked;
     /** Something to place there, or it's there already and only has to be turned */
     private static boolean has(LocalPlayer p, BlockPos b, BlockState w) { return Craft.bag(p, item(w)) > 0 || crooked(p.level().getBlockState(b), w); }
     /** Sneaking, a click on a chest or a repeater places something against it. Chests only when they have to, or they don't join up */
@@ -373,13 +457,25 @@ final class Build {
     private static void failed(LocalPlayer p, String because) { int n = bad.merge(cell, 1, Integer::sum); if (n == 3) RunLog.add("Skipping " + print.get(cell.getX() - site.pos().getX(), cell.getY() - site.pos().getY(), cell.getZ() - site.pos().getZ()) + " at " + cell.toShortString() + ": " + because + ", from " + p.blockPosition().toShortString()); cell = null; }
     private static boolean opens(BlockState s) { Block b = s.getBlock(); return s.hasBlockEntity() || b instanceof DoorBlock || b instanceof TrapDoorBlock || b instanceof FenceGateBlock || b instanceof ButtonBlock || b instanceof LeverBlock || b instanceof BedBlock || b instanceof CraftingTableBlock || b instanceof AnvilBlock || b instanceof DiodeBlock || b instanceof NoteBlock; }
     private static boolean support(LocalPlayer p, BlockPos b, BlockState w) { BlockState now = p.level().getBlockState(b); if (now.getBlock() == w.getBlock()) return true; if (!now.canBeReplaced() && (now.hasBlockEntity() || now.getDestroySpeed(p.level(), b) < 0)) return false; for (Direction d : Direction.values()) { if (!p.level().getBlockState(b.relative(d)).canBeReplaced()) return w.canSurvive(p.level(), b); } return false; }
+    /** Torches and signs: on the wall or on the floor, the game picks the first that holds, in the order it's looked at */
+    private static BlockState hung(LocalPlayer p, net.minecraft.world.item.context.BlockPlaceContext x, Block stand, BlockState want) {
+        for (Direction d : x.getNearestLookingDirections()) { if (d == Direction.UP) continue; BlockState g = d == Direction.DOWN ? stand.getStateForPlacement(x) : want.getBlock() == stand ? null : want.getBlock().getStateForPlacement(x); if (g != null && g.canSurvive(p.level(), cell)) return g.getBlock() == want.getBlock() ? g : null; if (d != Direction.DOWN && want.getBlock() == stand && p.level().getBlockState(cell.relative(d)).isFaceSturdy(p.level(), cell.relative(d), d.getOpposite())) return null; } return null;
+    }
+    /** A sideways log with nothing at its ends: a helper block goes there first. It's in the way later, so it gets cleared like anything else. */
+    private static boolean prop(LocalPlayer p, BlockState want) {
+        if (!hops(p) || !want.hasProperty(BlockStateProperties.AXIS) || want.getValue(BlockStateProperties.AXIS) == Direction.Axis.Y) return false; BlockPos o = site.pos();
+        for (Direction d : Direction.values()) { if (d.getAxis() != want.getValue(BlockStateProperties.AXIS)) continue; BlockPos q = cell.relative(d).immutable(); BlockState w = print.get(q.getX() - o.getX(), q.getY() - o.getY(), q.getZ() - o.getZ());
+            if (!w.isAir() && item(w) != null || filled.contains(q) || !p.level().getBlockState(q).canBeReplaced() || p.level().getBlockState(q.below()).getCollisionShape(p.level(), q.below()).isEmpty()) continue; bad.remove(cell); noWay.remove(cell); never.remove(cell); hole = q; holeFor = 0; helper = true; return true; }
+        return false;
+    }
+    private static boolean helper;
     /** Tries every side to click and every way to look, and takes what comes closest to the blueprint. */
     private static boolean plan(LocalPlayer p, BlockState want, ItemStack s) {
         if (!(s.getItem() instanceof BlockItem)) return false; float a = p.getYRot(), c = p.getXRot(); int top = 1 << 30; boolean on = p.level().getBlockState(cell).getBlock() == want.getBlock(), was = p.input.shiftKeyDown;
         for (Direction d : Direction.values()) {
             BlockPos q = on ? cell : cell.relative(d); BlockState n = p.level().getBlockState(q); if (!on && n.canBeReplaced()) continue; p.input.shiftKeyDown = sneaks(want, n); Direction face = on ? d : d.getOpposite();
             for (int v = 0; v < 2; v++) { var at = net.minecraft.world.phys.Vec3.atCenterOf(q).add(face.getStepX() * 0.5, face.getAxis() == Direction.Axis.Y ? face.getStepY() * (on ? 0 : 0.5) : v == 0 ? -0.3 : 0.3, face.getStepZ() * 0.5); if (p.getEyePosition().distanceTo(at) > 5) continue; BlockHitResult h = new BlockHitResult(at, face, q, false);
-                for (int t = 0; t < 4; t++) for (int u = -1; u < 2; u++) { p.setYRot(t * 90); p.setXRot(u * 65); BlockState g; try { var x = new net.minecraft.world.item.context.BlockPlaceContext(p, net.minecraft.world.InteractionHand.MAIN_HAND, s, h); if (!x.getClickedPos().equals(cell) || !x.canPlace()) continue; g = want.getBlock().getStateForPlacement(x); } catch (RuntimeException e) { continue; } if (g == null) continue;
+                for (int t = 0; t < 4; t++) for (int u = -1; u < 2; u++) { p.setYRot(t * 90); p.setXRot(u * 65); BlockState g; try { var x = new net.minecraft.world.item.context.BlockPlaceContext(p, net.minecraft.world.InteractionHand.MAIN_HAND, s, h); if (!x.getClickedPos().equals(cell) || !x.canPlace()) continue; g = s.getItem() instanceof StandingAndWallBlockItem w ? hung(p, x, w.getBlock(), want) : want.getBlock().getStateForPlacement(x); } catch (RuntimeException e) { continue; } if (g == null) continue;
                     int off = off(g, want, true) * 1000 + differs(g, want) * 10 + (u == 0 ? 0 : 1) + (opens(n) ? 2 : 0); if (off < top) { top = off; hit = h; yaw = t * 90; pitch = u * 65; } } }
         }
         p.setYRot(a); p.setXRot(c); p.input.shiftKeyDown = was; return top < (bad.getOrDefault(cell, 0) >= 2 ? 1000 : 10);
@@ -403,7 +499,7 @@ final class Build {
     }
     private static boolean in(int x, int y, int z, BlockPos b, BlockState w) { if (!stands(x + 0.5, y, z + 0.5, b, 3.4)) return false; if (print == null) return true; BlockPos o = site.pos(); return print.get(x - o.getX(), y - o.getY(), z - o.getZ()).isAir() && print.get(x - o.getX(), y + 1 - o.getY(), z - o.getZ()).isAir(); } // not where something still has to go
     private static double far(int x, int y, int z, BlockPos b) { return Math.max(0, Math.sqrt(b.distToCenterSqr(x + 0.5, y + 1.6, z + 0.5)) - 3.4) * 3.6; }
-    static void leave() { turning = null; dug = 0; sent = hands = walking = false; cell = null; queue.clear(); }
+    static void leave() { noWay.forEach(q -> { bad.remove(q); never.remove(q); }); noWay.clear(); var q = Minecraft.getInstance().player; if (q != null) land(q); goal = null; air = false; junk = null; clean = false; hopFails = 0; turning = null; dug = 0; sent = hands = walking = false; cell = null; queue.clear(); }
     /** Hands the blueprint to Baritone. */
     private static boolean go(LocalPlayer p) {
         Terrain.lend("buildInLayers", true); Terrain.lend("buildIgnoreDirection", loose); Terrain.lend("buildIgnoreExisting", false); Terrain.lend("allowPlace", true); Terrain.lend("allowBreak", true); Terrain.lend("allowInventory", true);

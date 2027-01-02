@@ -43,6 +43,11 @@ Classes ending in `Test` play through a job in a real game. They're left out of 
 
 Work on a branch of your own and open a pull request into `main`.
 
+## New in 4.0.2.11
+
+- `Build.hops()`: admins build everything by hand in `hand()`, lowest layer first; `hop()`, `place()`, `beside()` and `land()` move them. `clear()` takes away what's in the way, `prop()` puts a helper block next to sideways logs. Everybody else still uses Baritone's builder.
+- `game.sh house` builds a big house: `-Dvanta.from=13` sets up the lower layers, `-Dvanta.mess=true` starts from a half-built mess.
+
 ## New in 4.0.2.10
 
 - `Craft.enough()` decides when it has seen enough chests. It plans with `noScoop`, because a recipe that's always possible (scooping) would end the search after the first chest.
