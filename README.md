@@ -31,6 +31,8 @@ New in 4.0.2.10:
 - **Quest rewards** (FTB Quests): `vanta claim my quests`, or as a step of the daily routine. Where there's a choice it takes the most valuable thing.
 - **Collect first**: a building only starts once everything it needs is there, and is checked against the plan at the end.
 - **Kit in the backpack**: spare materials wait in the Sophisticated Backpack. With a crafting upgrade in it, gear is made right in there, without a table.
+- **Building** (4.0.2.11) goes layer by layer. An admin hops straight to where it can stand instead of climbing, and leftover scaffolding gets cleared.
+- **`vanta continue`** (4.0.2.11) goes on with the building you look at. Unfinished buildings are remembered.
 - `vanta log` opens the log and `vanta report` saves a report.
 
 New in 4.0.2.9:
