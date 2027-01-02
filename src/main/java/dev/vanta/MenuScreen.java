@@ -16,17 +16,33 @@ import net.neoforged.neoforge.common.Tags;
 
 /** The dark panel: work, blocks, travel, safety, mobs and other settings. */
 public class MenuScreen extends Screen {
-    private static final int BG = 0xF0121218, SIDE = 0xFF0C0C11, CARD = 0xFF1D1D27, HOVER = 0xFF2A2A38, ACCENT = 0xFF9B5CFF, TEXT = 0xFFE8E6F0, DIM = 0xFF8E8AA0, GOOD = 0xFF7BE0A0, BAD = 0xFFFF7A8A;
-    private static final String[] TABS = {"Work", "Loot", "Farm", "Log", "Blocks", "Items", "Kit", "Rules", "Travel", "Safety", "Mobs", "Other", "Craft", "Build", "Find", "Team", "Map", "Mods", "Base", "Enchant", "Settings", "Stock", "Goal", "Clean", "Report", "Routine", "Where", "Colony", "PvP", "Move"};
-    /** What's on the side, in this order. Everything else is a page behind Settings. */
-    private static final String[] SIDE_TABS = Parts.here() ? new String[]{"Work", "Base", "Blocks", "Craft", "Build", "Loot", "Farm", "Find", "Travel", "Team", "PvP", "Log", "Settings"} : new String[]{"Work", "Base", "Blocks", "Craft", "Build", "Loot", "Farm", "Find", "Travel", "Team", "Log", "Settings"};
-    private static final String[][] MORE = {{"Safety", "When to flee"}, {"Rules", "Stops, trash"}, {"Items", "Keep or throw"}, {"Kit", "What it packs"}, {"Mobs", "Attack or spare"}, {"Map", "JourneyMap"}, {"Mods", "Ultimine etc."}, {"Other", "Moving, sight"}};
+    private static final int BG = 0xF4100F17, SIDE = 0xFF0B0A11, CARD = 0xFF1C1A27, HOVER = 0xFF2A2639, ACCENT = 0xFF9B5CFF, TEXT = 0xFFE8E6F0, DIM = 0xFF8E8AA0, GOOD = 0xFF7BE0A0, BAD = 0xFFFF7A8A;
+    private static final String[] TABS = {"Work", "Loot", "Farm", "Log", "Blocks", "Items", "Kit", "Rules", "Travel", "Safety", "Mobs", "Other", "Craft", "Build", "Find", "Team", "Map", "Mods", "Base", "Enchant", "Settings", "Stock", "Goal", "Clean", "Report", "Routine", "Where", "Colony", "PvP", "Move", "Start", "Loadouts", "Overview"};
+    /** The groups on the side. The one that's open shows its pages below it. mode: a page inside a page, see go(). */
+    private record Nav(String name, String tab, int mode) { Nav(String n, String t) { this(n, t, 0); } }
+    private record Group(String name, Item icon, Nav... pages) {}
+    private static final int PLAIN = 0, CHESTS = 1, HOUSES = 2, MEGA = 3, FILES = 4, HELPERS = 5;
+    private static final List<Group> GROUPS = groups();
+    private static List<Group> groups() {
+        List<Nav> team = new ArrayList<>(List.of(new Nav("Team", "Team"), new Nav("Job board", "Colony"))); if (Parts.here()) team.add(new Nav("PvP", "PvP"));
+        List<Group> l = List.of(new Group("Start", Items.NETHER_STAR, new Nav("Start", "Start")), new Group("Work", Items.DIAMOND_PICKAXE, new Nav("Mining", "Work"), new Nav("Blocks", "Blocks"), new Nav("Loot", "Loot"), new Nav("Farm", "Farm"), new Nav("Daily routine", "Routine")),
+            new Group("Base", Items.CHEST, new Nav("Overview", "Overview"), new Nav("Chests", "Work", CHESTS), new Nav("Where is it?", "Where"), new Nav("Loadouts", "Loadouts"), new Nav("Clean out", "Clean"), new Nav("Protection", "Base")),
+            new Group("Make", Items.CRAFTING_TABLE, new Nav("Make things", "Craft"), new Nav("Keep in stock", "Stock"), new Nav("Big goal", "Goal")), new Group("Build", Items.BRICKS, new Nav("Houses", "Build", HOUSES), new Nav("Megabase", "Build", MEGA), new Nav("My files", "Build", FILES)),
+            new Group("Explore", Items.COMPASS, new Nav("Found places", "Find"), new Nav("Travel", "Travel"), new Nav("Map", "Map")), new Group("Team", Items.DIAMOND_SWORD, team.toArray(new Nav[0])), new Group("Settings", Items.REDSTONE, new Nav("Settings", "Settings"), new Nav("Log", "Log"), new Nav("While away", "Report")));
+        return List.copyOf(l);
+    }
+    private static boolean lit(Nav n) { if (!TABS[tab].equals(n.tab)) return false; return n.tab.equals("Work") ? (n.mode == CHESTS) == boxing : !n.tab.equals("Build") || (mega ? n.mode == MEGA : gallery ? n.mode == HOUSES : n.mode == FILES); }
+    private static Group group() { for (Group g : GROUPS) for (Nav n : g.pages) if (lit(n)) return g; for (Group g : GROUPS) for (Nav n : g.pages) if (TABS[tab].equals(n.tab)) return g; if (TABS[tab].equals("Move")) return GROUPS.get(2); return GROUPS.get(GROUPS.size() - 1); }
+    private static Nav nav() { for (Nav n : group().pages) if (lit(n)) return n; return null; }
+    private void go(Nav n) { set(n); rebuildWidgets(); }
+    private static void set(Nav n) { inner(); tab = index(n.tab); page = 0; search = ""; said = ""; handy = n.mode == HELPERS; if (n.tab.equals("Build")) { mega = n.mode == MEGA; gallery = n.mode != FILES; } if (n.mode == CHESTS) boxing = true; }
+    private static final String[][] MORE = {{"Safety", "When to flee"}, {"Rules", "Stops, trash"}, {"Items", "Keep or throw"}, {"Kit", "What it packs"}, {"Mobs", "Attack or spare"}, {"Map", "JourneyMap"}, {"Mods", "Ultimine etc."}, {"Other", "Moving, sight"}, {"Enchant", "Infuser"}};
     private static int index(String t) { for (int i = 0; i < TABS.length; i++) if (TABS[i].equals(t)) return i; return 0; }
     /** The page something belongs to when that isn't Settings */
     private static String parent(int t) { return switch (TABS[t]) { case "Clean", "Where", "Move" -> "Base"; case "Stock", "Goal" -> "Craft"; case "Report" -> "Log"; case "Routine" -> "Work"; case "Colony" -> "Team"; default -> null; }; }
     private static String title(String s) { return switch (s) { case "Clean" -> "Clean out"; case "Stock" -> "Keep in stock"; case "Where" -> "Where is it?"; case "Move" -> "Move base"; case "Report" -> "While you were away"; case "Routine" -> "Daily routine"; case "Colony" -> "Job board"; default -> s; }; }
-    private static boolean side(int t) { for (String x : SIDE_TABS) if (x.equals(TABS[t])) return true; return false; }
-    private static int tab, page;
+    private static boolean side(int t) { for (Group g : GROUPS) for (Nav n : g.pages) if (n.tab.equals(TABS[t])) return true; return false; }
+    private static int tab = 30, page;
     private static String search = "", said = "";
     private final Screen parent;
     private final List<Label> labels = new ArrayList<>();
@@ -73,40 +89,60 @@ public class MenuScreen extends Screen {
             if (b == 1 && active && visible && clicked(mx, my)) { playDownSound(net.minecraft.client.Minecraft.getInstance().getSoundManager()); run(-1); return true; }
             return super.mouseClicked(mx, my, b);
         }
+        ItemStack icon; String tip, sub; private float hov, lid = -1, down; private long seen;
+        @Override public void onClick(double mx, double my) { down = 1; super.onClick(mx, my); }
         @Override protected void renderWidget(GuiGraphics g, int mx, int my, float t) {
-            boolean on = lit.getAsBoolean();
-            setMessage(Component.literal(label.get()));
-            int x = getX(), y = getY();
-            if (style == 0) { // side tab
-                if (on || isHoveredOrFocused()) g.fill(x, y, x + width, y + height, on ? CARD : 0xFF16161E);
-                if (on) g.fill(x, y, x + 2, y + height, ACCENT);
-                g.drawString(font, getMessage(), x + 10, y + (height - 8) / 2, on ? 0xFFFFFFFF : DIM, false);
+            boolean on = lit.getAsBoolean(), hot = active && isHoveredOrFocused(); long ns = System.nanoTime(); float dt = seen == 0 ? 0 : Math.min(0.1f, (ns - seen) / 1e9f); seen = ns; hov = near(hov, hot ? 1 : 0, dt * 14); lid = lid < 0 ? on ? 1 : 0 : near(lid, on ? 1 : 0, dt * 12); down = near(down, 0, dt * 9);
+            setMessage(Component.literal(label.get())); String text = label.get(); int x = getX(), y = getY(), mid = y + (height - 8) / 2;
+            boolean moves = style != 0 && style != 5 && !(y > y0 + h - 26 && x < x0 + SIDEW); g.pose().pushPose(); if (moves) g.pose().translate(slide(y), 0, 0); if (down > 0.01f && style != 0) { float z = 1 - 0.05f * down; g.pose().translate(x + width / 2f, y + height / 2f, 0); g.pose().scale(z, z, 1); g.pose().translate(-x - width / 2f, -y - height / 2f, 0); }
+            if (style == 0) { // a group on the side
+                if (lid > 0.01f) { g.fillGradient(x, y, x + width, y + height, mix(0x009B5CFF, 0x559B5CFF, lid), mix(0x005A3CC8, 0x225A3CC8, lid)); g.fill(x, y, x + 2, y + height, mix(0x009B5CFF, ACCENT, lid)); glow(g, x, y, 2, height, lid * 0.8f); }
+                if (hov > 0.01f) g.fill(x, y, x + width, y + height, mix(0x00FFFFFF, 0x12FFFFFF, hov));
+                float push = 2 * Math.max(hov, lid); if (icon != null) { float z = 0.62f + 0.08f * hov; g.pose().pushPose(); g.pose().translate(x + 13 + push, y + height / 2f, 0); g.pose().scale(z, z, 1); g.renderItem(icon, -8, -8); g.pose().popPose(); }
+                g.pose().pushPose(); g.pose().translate(x + 22 + push, mid, 200); g.drawString(font, text, 0, 0, mix(DIM, 0xFFFFFFFF, Math.max(lid, hov * 0.7f)), false); g.pose().popPose();
+            } else if (style == 5) { // a page below it
+                if (hov > 0.01f) g.fill(x + 12, y, x + width, y + height, mix(0x00FFFFFF, 0x12FFFFFF, hov)); g.fill(x + 13, y, x + 14, y + height, mix(0x40FFFFFF, ACCENT, lid)); if (lid > 0.01f) { int c = y + height / 2; g.fill(x + 12, c - 1, x + 15, c + 2, mix(0x009B5CFF, 0xFFD3B8FF, lid)); }
+                float z = 0.85f; int room = (int) ((width - 21) / z); String q = font.plainSubstrByWidth(text, room); g.pose().translate(x + 19 + hov * 1.5f, y + (height - 8 * z) / 2f + 0.5f, 0); g.pose().scale(z, z, 1); g.drawString(font, q, 0, 0, mix(DIM, 0xFFFFFFFF, Math.max(lid, hov * 0.7f)), false);
             } else if (style == 1) { // action
-                int c = !active ? 0xFF22222C : on ? ACCENT : isHoveredOrFocused() ? 0xFF3A3650 : 0xFF2B2838;
-                g.fill(x, y, x + width, y + height, c);
-                float z = Math.max(0.6f, Math.min(1, (width - 6f) / Math.max(1, font.width(label.get())))); String t0 = font.plainSubstrByWidth(label.get(), (int) ((width - 5) / z));
-                g.pose().pushPose(); g.pose().translate(x + (width - font.width(t0) * z) / 2f, y + (height - 8 * z) / 2f, 0); g.pose().scale(z, z, 1);
-                g.drawString(font, t0, 0, 0, active ? 0xFFFFFFFF : 0xFF5C5870, false);
-                g.pose().popPose();
+                int top = !active ? 0xFF1E1D28 : mix(mix(0xFF332F45, 0xFF453E62, hov), mix(0xFFA56BFF, 0xFFBE92FF, hov), lid), low = !active ? 0xFF1A1923 : mix(mix(0xFF262334, 0xFF332D4A, hov), mix(0xFF7438E0, 0xFF8A50F2, hov), lid);
+                if (active && Math.max(hov * 0.6f, lid * 0.5f) > 0.02f) glow(g, x, y, width, height, Math.max(hov * 0.6f, lid * 0.5f)); round(g, x, y, width, height, top, low); if (active) g.fill(x + 1, y, x + width - 1, y + 1, mix(0x18FFFFFF, 0x50FFFFFF, Math.max(hov, lid * 0.6f))); sheen(g, x, y, width, height, hov);
+                float z = Math.max(0.6f, Math.min(1, (width - 6f) / Math.max(1, font.width(text)))); String t0 = font.plainSubstrByWidth(text, (int) ((width - 5) / z));
+                g.pose().translate(x + (width - font.width(t0) * z) / 2f, y + (height - 8 * z) / 2f, 0); g.pose().scale(z, z, 1); g.drawString(font, t0, 0, 0, active ? 0xFFFFFFFF : 0xFF5C5870, active);
             } else if (style == 3) { // small tile with a picture
-                g.fill(x, y, x + width, y + height, on ? 0xFF4A2F80 : isHoveredOrFocused() ? HOVER : CARD);
-                if (on) g.fill(x, y + height - 2, x + width, y + height, ACCENT);
+                if (hov > 0.02f) glow(g, x, y, width, height, hov * 0.35f); round(g, x, y, width, height, mix(mix(CARD, HOVER, hov), 0xFF53338F, lid), mix(mix(0xFF171521, CARD, hov), 0xFF3B2468, lid)); if (lid > 0.01f) g.fill(x + 1, y + height - 2, x + 1 + (int) ((width - 2) * lid), y + height - 1, ACCENT);
                 // long names get smaller letters instead of losing their end
-                float z = Math.max(0.6f, Math.min(1, (width - 23f) / Math.max(1, font.width(label.get()))));
-                g.pose().pushPose(); g.pose().translate(x + 20, y + (height - 8 * z) / 2f, 0); g.pose().scale(z, z, 1);
-                g.drawString(font, font.plainSubstrByWidth(label.get(), (int) ((width - 21) / z)), 0, 0, on ? 0xFFFFFFFF : TEXT, false);
-                g.pose().popPose();
+                float z = Math.max(0.6f, Math.min(1, (width - 23f) / Math.max(1, font.width(text)))); g.pose().translate(x + 20, y + (height - 8 * z) / 2f, 0); g.pose().scale(z, z, 1);
+                g.drawString(font, font.plainSubstrByWidth(text, (int) ((width - 21) / z)), 0, 0, mix(TEXT, 0xFFFFFFFF, lid), false);
+            } else if (style == 6) { // big tile on the start page
+                glow(g, x, y, width, height, hov * 0.7f + lid * 0.4f); round(g, x, y, width, height, mix(mix(0xFF262336, 0xFF3A3160, hov), 0xFF6A3FC4, lid), mix(mix(0xFF181622, 0xFF231D38, hov), 0xFF3C2380, lid)); g.fill(x + 1, y, x + width - 1, y + 1, mix(0x14FFFFFF, 0x60C9A8FF, hov)); g.fill(x, y + 2, x + 2, y + height - 2, mix(mix(0x309B5CFF, ACCENT, hov), 0xFFFFFFFF, lid * 0.5f)); sheen(g, x, y, width, height, hov);
+                if (icon != null) { float z = 1 + 0.18f * hov; g.pose().pushPose(); g.pose().translate(x + 15, y + height / 2f - hov, 0); g.pose().scale(z, z, 1); g.renderItem(icon, -8, -8); g.pose().popPose(); }
+                float z = Math.max(0.7f, Math.min(1, (width - 30f) / Math.max(1, font.width(text)))); boolean two = sub != null && height >= 24; g.pose().pushPose(); g.pose().translate(x + 27, y + height / 2f - (two ? 8 : 4 * z), 200); g.pose().scale(z, z, 1); g.drawString(font, text, 0, 0, 0xFFFFFFFF, false); g.pose().popPose();
+                if (two) { float q = Mth.clamp((width - 31f) / Math.max(1, font.width(sub)), 0.55f, 0.7f); g.pose().pushPose(); g.pose().translate(x + 27, y + height / 2f + 3, 200); g.pose().scale(q, q, 1); g.drawString(font, font.plainSubstrByWidth(sub, (int) ((width - 30) / q)), 0, 0, mix(DIM, 0xFFCFC4E8, hov), false); g.pose().popPose(); }
             } else { // switch or value row
-                g.fill(x, y, x + width, y + height, isHoveredOrFocused() ? HOVER : CARD);
-                String[] s = label.get().split("\t");
-                g.drawString(font, font.plainSubstrByWidth(s[0], width - 40), x + 7, y + (height - 8) / 2, TEXT, false);
-                if (s.length > 1) g.drawString(font, s[1], x + width - 7 - font.width(s[1]), y + (height - 8) / 2, 0xFFB58CFF, false);
-                else { int sx = x + width - 25, sy = y + height / 2 - 4; g.fill(sx, sy, sx + 18, sy + 8, on ? ACCENT : 0xFF3A3848); g.fill(on ? sx + 11 : sx + 1, sy + 1, on ? sx + 17 : sx + 7, sy + 7, 0xFFFFFFFF); }
+                round(g, x, y, width, height, mix(CARD, HOVER, hov), mix(0xFF171521, 0xFF221F2F, hov)); if (hov > 0.01f) { int q = (int) ((height - 6) * hov / 2); g.fill(x, y + height / 2 - q, x + 2, y + height / 2 + q, ACCENT); }
+                String[] r = text.split("\t"); g.drawString(font, font.plainSubstrByWidth(r[0], width - 40), x + 7, mid, mix(TEXT, 0xFFFFFFFF, hov), false);
+                if (r.length > 1) g.drawString(font, r[1], x + width - 7 - font.width(r[1]), mid, mix(0xFFB58CFF, 0xFFD8C2FF, hov), false);
+                else { int sx = x + width - 27, sy = y + height / 2 - 5; if (lid > 0.02f) glow(g, sx, sy, 20, 10, lid * 0.45f); round(g, sx, sy, 20, 10, mix(0xFF353245, 0xFFB07BFF, lid), mix(0xFF2A2838, 0xFF7C3FE8, lid)); float kx = sx + 1 + 10 * ease(lid); g.pose().translate(kx, 0, 0); round(g, 0, sy + 1, 8, 8, 0xFFFFFFFF, mix(0xFFC9C6D6, 0xFFE9DDFF, lid)); }
             }
+            g.pose().popPose();
+            if (mark != null && style != 0 && style != 5 && text.split("\t")[0].trim().equals(mark)) { float q = (System.nanoTime() - markAt) / 1e9f; if (q > 5) mark = null; else glow(g, x, y, width, height, 0.6f + 0.6f * Mth.sin(q * 7)); }
         }
         @Override protected void updateWidgetNarration(net.minecraft.client.gui.narration.NarrationElementOutput n) { defaultButtonNarrationText(n); }
     }
-    private Flat add(Flat f, String tip) { if (tip != null) f.setTooltip(Tooltip.create(Component.literal(tip))); return addRenderableWidget(f); }
+    // ---------------------------------------------------------------- how things move and shine
+
+    private static String mark; private static long markAt, turned = System.nanoTime();
+    private static float ease(float x) { x = Mth.clamp(x, 0, 1); return 1 - (1 - x) * (1 - x) * (1 - x); }
+    private static float near(float a, float b, float step) { return a + (b - a) * Math.min(1, step); }
+    private static int mix(int a, int b, float t) { t = Mth.clamp(t, 0, 1); int r = 0; for (int i = 0; i < 32; i += 8) r |= (int) (((a >>> i) & 255) * (1 - t) + ((b >>> i) & 255) * t) << i; return r; }
+    /** A page slides in from the right, the top of it a little ahead of the rest */
+    private float slide(int y) { float q = (System.nanoTime() - turned) / 1e9f; return q > 0.6f ? 0 : 18 * (1 - ease((q - 0.10f * (y - y0) / Math.max(1, h)) / 0.28f)); }
+    /** With the corners off, lighter at the top */
+    private static void round(GuiGraphics g, int x, int y, int w, int h, int top, int low) { g.fillGradient(x + 1, y, x + w - 1, y + h, top, low); g.fillGradient(x, y + 1, x + 1, y + h - 1, top, low); g.fillGradient(x + w - 1, y + 1, x + w, y + h - 1, top, low); }
+    private static void glow(GuiGraphics g, int x, int y, int w, int h, float s) { if (s <= 0.02f) return; for (int i = 1; i <= 4; i++) { int c = (int) (70 * s * (1 - i / 5f)) << 24 | 0x9B5CFF; g.fill(x - i + 1, y - i, x + w + i - 1, y - i + 1, c); g.fill(x - i + 1, y + h + i - 1, x + w + i - 1, y + h + i, c); g.fill(x - i, y - i + 1, x - i + 1, y + h + i - 1, c); g.fill(x + w + i - 1, y - i + 1, x + w + i, y + h + i - 1, c); } }
+    /** A streak of light that runs across while the mouse is on it */
+    private static void sheen(GuiGraphics g, int x, int y, int w, int h, float s) { if (s <= 0.05f) return; float q = (System.nanoTime() / 1_000_000 % 1600) / 1600f; int at = (int) (x - 20 + (w + 40) * q); for (int i = 0; i < 12; i++) { int a = Math.max(x + 1, at + i), c = (int) (34 * s * (1 - Math.abs(i - 6) / 6f)); if (a < x + w - 1 && c > 0) g.fill(a, y + 1, a + 1, y + h - 1, c << 24 | 0xFFFFFF); } }
+    private Flat add(Flat f, String tip) { f.tip = tip; if (tip != null) f.setTooltip(Tooltip.create(Component.literal(tip))); return addRenderableWidget(f); }
     private void label(String s, int x, int y, int c) { labels.add(new Label(() -> s, x, y, c)); }
     private void live(Supplier<String> s, int x, int y, int c) { labels.add(new Label(s, x, y, c)); }
     private Flat action(String s, int x, int y, int w, boolean strong, String tip, Runnable r) { return add(new Flat(x, y, w, 18, 1, () -> s, () -> strong, d -> r.run()), tip); }
@@ -154,35 +190,41 @@ public class MenuScreen extends Screen {
         }
     }
     private void tabs() {
-        for (int i = 0; i < SIDE_TABS.length; i++) { int n = index(SIDE_TABS[i]), step = Math.min(21, (h - 54) / SIDE_TABS.length); add(new Flat(x0, y0 + 27 + i * step, 76, step - 1, 0, () -> TABS[n].equals("Craft") ? "Make" : TABS[n], () -> tab == n || TABS[n].equals(parent(tab) != null ? parent(tab) : (TABS[tab].equals("Stock") || TABS[tab].equals("Goal")) ? "Craft" : "Settings") && !side(tab), d -> { tab = n; page = 0; search = ""; said = ""; inner(); rebuildWidgets(); }), null); }
-        add(new Flat(x0 + 4, y0 + h - 24, 33, 16, 1, () -> "Back", () -> false, d -> back()), "To the page before this one.").active = canGoBack();
-        add(new Flat(x0 + 39, y0 + h - 24, 35, 16, 1, () -> "Close", () -> false, d -> onClose()), "Back to the game.");
-        label(picking && on("mobs") ? "Which mobs should I farm?" : potting ? "Farm > Botany pots" : on("farm") && farm > 0 ? "Farm > " + FARMS[farm] : hinting ? "Blocks > Suggestions" : boxing ? naming != null ? "Work > What goes in here?" : "Work > Home chests" : mods ? "Blocks > Choose a mod" : side(tab) ? TABS[tab].equals("Craft") ? "Make" : TABS[tab] : (parent(tab) == null ? "Settings" : parent(tab)) + " > " + title(TABS[tab]), cx, y0 + 10, 0xFFFFFFFF);
+        Group open = group(); int room = h - 62, subs = open.pages.length > 1 ? open.pages.length : 0, sh = subs == 0 ? 0 : Mth.clamp((room - GROUPS.size() * 14) / subs, 9, 13), gh = Math.min(20, (room - subs * sh) / GROUPS.size()), y = y0 + 31;
+        for (Group g : GROUPS) { Flat f = new Flat(x0, y, SIDEW, gh - 1, 0, () -> g.name, () -> g == open, d -> go(g.pages[0])); f.icon = new ItemStack(g.icon); add(f, null); y += gh; if (g == open && subs > 0) for (Nav n : g.pages) { add(new Flat(x0, y, SIDEW, sh, 5, () -> n.name, () -> lit(n), d -> go(n)), null); y += sh; } }
+        add(new Flat(x0 + 5, y0 + h - 22, 36, 16, 1, () -> "Back", () -> false, d -> back()), "To the page before this one.").active = canGoBack();
+        add(new Flat(x0 + 43, y0 + h - 22, 36, 16, 1, () -> "Close", () -> false, d -> onClose()), "Back to the game.");
+        Nav n = nav(); crumb = on("move") ? "Base" : side(tab) && open.pages.length > 1 ? open.name : side(tab) ? "" : "Settings";
+        label(picking && on("mobs") ? "Which mobs should I farm?" : potting ? "Botany pots" : on("farm") && farm > 0 ? "Farm: " + FARMS[farm] : hinting ? "Suggestions" : boxing ? naming != null ? "What goes in here?" : "Home chests" : mods ? "Choose a mod" : n != null ? n.name : title(TABS[tab]), cx, y0 + 11, 0xFFFFFFFF);
         if (picking && on("mobs")) action("Done", cx + cw - 60, y0 + 5, 60, true, null, () -> back());
     }
+    private static final int SIDEW = 84; private String crumb = "";
     /** Every page visited since the menu was opened, so there's always a way back. */
-    private record Spot(int tab, int page, String search, boolean picking, boolean mods, boolean potting, boolean boxing, boolean hinting, int farm) { boolean same(Spot o) { return o != null && farm == o.farm && tab == o.tab && picking == o.picking && mods == o.mods && potting == o.potting && boxing == o.boxing && hinting == o.hinting; } }
+    private record Spot(int tab, int page, String search, boolean picking, boolean mods, boolean potting, boolean boxing, boolean hinting, int farm, int more) { boolean same(Spot o) { return o != null && more == o.more && farm == o.farm && tab == o.tab && picking == o.picking && mods == o.mods && potting == o.potting && boxing == o.boxing && hinting == o.hinting; } }
+    private static int more() { return !TABS[tab].equals("Build") ? handy ? 4 : 0 : mega ? 1 : gallery ? 0 : 2; }
+    private static void more(int m) { handy = m == 4; if (TABS[tab].equals("Build")) { mega = m == 1; gallery = m != 2; } }
     private final Deque<Spot> been = new ArrayDeque<>(); private Spot now;
     private void remember() {
-        Spot s = new Spot(tab, page, search, picking, mods, potting, boxing, hinting, farm);
+        if (scanning) return;
+        Spot s = new Spot(tab, page, search, picking, mods, potting, boxing, hinting, farm, more());
         // opened straight into an inner page: there still has to be a way out
-        if (now == null && (picking || mods || potting || boxing || hinting)) been.addLast(new Spot(picking ? 2 : tab, 0, "", false, false, false, false, false, picking ? 1 : farm));
-        else if (now == null && !side(tab)) been.addLast(new Spot(TABS.length - 1, 0, "", false, false, false, false, false, farm));
+        if (now == null && (picking || mods || potting || boxing || hinting)) been.addLast(new Spot(picking ? 2 : tab, 0, "", false, false, false, false, false, picking ? 1 : farm, 0));
+        else if (now == null && !side(tab)) been.addLast(new Spot(index("Settings"), 0, "", false, false, false, false, false, farm, 0));
         if (now != null && !s.same(now)) { been.addLast(now); if (been.size() > 40) been.removeFirst(); }
-        now = s;
+        if (!s.same(now)) turned = System.nanoTime(); now = s;
     }
     boolean canGoBack() { return !been.isEmpty(); }
     void back() {
         if (naming != null) { naming = null; said = ""; rebuildWidgets(); return; }
         Spot s = been.pollLast(); if (s == null) { onClose(); return; }
-        tab = s.tab; page = s.page; search = s.search; picking = s.picking; mods = s.mods; potting = s.potting; boxing = s.boxing; hinting = s.hinting; farm = s.farm; said = ""; now = s; rebuildWidgets();
+        tab = s.tab; page = s.page; search = s.search; picking = s.picking; mods = s.mods; potting = s.potting; boxing = s.boxing; hinting = s.hinting; farm = s.farm; more(s.more); said = ""; now = s; turned = System.nanoTime(); rebuildWidgets();
     }
     private void build() {
         stage = false; remember();
-        numbers.clear(); hold = null; labels.clear(); cards.clear(); box = null; pages = 1; framed = null; tags.clear(); waitFor = false;
-        w = Math.min(width - 12, 430); h = Math.min(height - 12, 236); x0 = (width - w) / 2; y0 = (height - h) / 2; cx = x0 + 84; cw = w - 92;
+        numbers.clear(); hold = null; labels.clear(); cards.clear(); bars = null; box = null; pages = 1; framed = null; plots.clear(); tags.clear(); waitFor = false;
+        w = Math.min(width - 12, 450); h = Math.min(height - 12, 246); x0 = (width - w) / 2; y0 = (height - h) / 2; cx = x0 + SIDEW + 7; cw = w - SIDEW - 14;
         tabs();
-        switch (tab) { case 0 -> work(); case 1 -> loot(); case 2 -> hunt(); case 3 -> log(); case 4 -> blocks(); case 5 -> items(); case 6 -> kit(); case 7 -> rules(); case 8 -> travel(); case 9 -> safety(); case 10 -> mobs(); case 11 -> settings(); case 12 -> craft(); case 13 -> build_(); case 14 -> find(); case 15 -> team(); case 16 -> map(); case 17 -> extras(); case 18 -> base(); case 19 -> enchant(); case 21 -> stock(); case 22 -> goal(); case 23 -> clean(); case 24 -> report(); case 25 -> routine(); case 26 -> where(); case 27 -> colony(); case 28 -> pvp(); case 29 -> move(); default -> hub(); }
+        switch (tab) { case 0 -> work(); case 1 -> loot(); case 2 -> hunt(); case 3 -> log(); case 4 -> blocks(); case 5 -> items(); case 6 -> kit(); case 7 -> rules(); case 8 -> travel(); case 9 -> safety(); case 10 -> mobs(); case 11 -> settings(); case 12 -> craft(); case 13 -> build_(); case 14 -> find(); case 15 -> team(); case 16 -> map(); case 17 -> extras(); case 18 -> base(); case 19 -> enchant(); case 21 -> stock(); case 22 -> goal(); case 23 -> clean(); case 24 -> report(); case 25 -> routine(); case 26 -> where(); case 27 -> colony(); case 28 -> pvp(); case 29 -> move(); case 30 -> start(); case 31 -> loadouts(); case 32 -> overview(); default -> hub(); }
     }
 
     /** The chests at home, one by one. */
@@ -223,8 +265,7 @@ public class MenuScreen extends Screen {
             action("Pick blocks", cx + cw - 70, y0 + h - 20, 70, true, null, () -> { show("blocks"); rebuildWidgets(); });
             return;
         }
-        if (p != null) add(new Flat(cx + cw - 96, y0 + 5, 96, 18, 1, () -> Routine.running ? "Routine: on" : "Daily routine", () -> Routine.running, d -> { show("routine"); rebuildWidgets(); }), "Jobs one after the other, all by itself.");
-        add(new Flat(cx + cw - 186, y0 + 5, 86, 18, 1, () -> Trip.protect ? "Protecting" : "Protect me", () -> Trip.protect, d -> { boolean was = Trip.protect; if (!was) minecraft.setScreen(null); Trip.protect(p); if (was) rebuildWidgets(); }), "For when you're away and nothing is running. Stays on this spot, fights what attacks, eats, and goes home or logs out when it gets dangerous. Ends when you move.");
+        add(new Flat(cx + cw - 86, y0 + 5, 86, 18, 1, () -> Trip.protect ? "Protecting" : "Protect me", () -> Trip.protect, d -> { boolean was = Trip.protect; if (!was) minecraft.setScreen(null); Trip.protect(p); if (was) rebuildWidgets(); }), "For when you're away and nothing is running. Stays on this spot, fights what attacks, eats, and goes home or logs out when it gets dangerous. Ends when you move.");
         int y = y0 + 26;
         // 1. home
         cards.add(new int[]{cx, y, cw, 58});
@@ -259,7 +300,7 @@ public class MenuScreen extends Screen {
 
     /** What counts as the base, where nothing gets dug. */
     private void base() {
-        var p = minecraft.player; action("Move base", cx + cw - 222, y0 + 5, 70, false, "Takes what's in your old base to where you're standing now.", () -> { show("move"); rebuildWidgets(); }); action("Where is it?", cx + cw - 148, y0 + 5, 74, false, "Finds any item in your chests and lights up the right one.", () -> { show("where"); rebuildWidgets(); }); action("Clean out", cx + cw - 70, y0 + 5, 70, false, "Throws junk out of your chests: you say what, and how much stays.", () -> { show("clean"); rebuildWidgets(); });
+        var p = minecraft.player; action("Move base", cx + cw - 70, y0 + 5, 70, false, "Takes what's in your old base to where you're standing now.", () -> { show("move"); rebuildWidgets(); });
         toggle(0, 0, "Protect my base", "Never digs, bridges or walls inside your base. It uses the doors, and walks out before it starts mining. Only your own clicks and a blueprint you start yourself can change anything in there.", Fighter.PROTECT);
         number(1, 0, "Around home", "How many blocks around home count as your base by themselves, in every direction. Off = only the areas below.", Fighter.BASE_SIZE, 8, 0, 256);
         toggle(0, 1, "Close doors", "Closes doors, gates and trapdoors behind itself when it was the one who opened them.", Fighter.DOORS);
@@ -269,6 +310,7 @@ public class MenuScreen extends Screen {
         add(new Flat(cx, y0 + 85, 104, 18, 1, () -> Base.corner == null ? "First corner here" : "Second corner here", () -> true, d -> { said = Base.corner(p); rebuildWidgets(); }), "From 4 blocks below the lower corner to 8 above the higher one. A yellow box shows it while you walk.");
         action("Add around me", cx + 108, y0 + 85, 90, false, "Protects the 25 by 25 blocks around where you stand. Handy for tunnels and side rooms.", () -> { said = Base.around(p); rebuildWidgets(); });
         add(new Flat(cx + 202, y0 + 85, 60, 18, 1, () -> Base.showing() ? "Hide lines" : "Show it", Base::showing, d -> { if (Base.showing()) { Base.hide(); said = ""; rebuildWidgets(); } else { Base.shown = System.currentTimeMillis(); minecraft.setScreen(null); } }), "Draws purple lines around everything that's protected, for a minute. Press it again to hide them, and to forget a first corner. The protection stays either way.");
+        action("Light up", cx + 266, y0 + 85, Math.min(64, cw - 266), false, "Puts torches wherever it's dark enough for mobs, out to 32 blocks from where you stand. It makes the torches itself.", () -> { String r = Lights.start(p, 32); if (Lights.waiting()) { Fighter.say(r); onClose(); } else { said = r; rebuildWidgets(); } });
         List<Base.Area> l = Base.plotted(); int rows = rows(108); pager(l.size(), rows); if (l.isEmpty()) label(Fighter.BASE_SIZE.get() > 0 && Home.set() ? "Protected now: " + Fighter.BASE_SIZE.get() + " blocks around home. Both games share this page." : "Nothing is protected yet.", cx, y0 + 112, TEXT);
         for (int i = 0; i < rows && page * rows + i < l.size(); i++) { Base.Area a = l.get(page * rows + i); int y = y0 + 108 + i * 20; cards.add(new int[]{cx, y, cw - 24, 18}); label(a.nice(), cx + 7, y + 5, TEXT); action("x", cx + cw - 20, y, 20, false, "Take this area off the list.", () -> { Base.remove(a); rebuildWidgets(); }); }
     }
@@ -408,6 +450,7 @@ public class MenuScreen extends Screen {
         toggle(0, 0, "Take a kit along", "Tops these up whenever it's home, and never puts them away. They're part of the bag, so they also cover repairs on the road.", Fighter.KIT);
         toggle(1, 0, "Make gear on the road", "When its pickaxe, sword or armor is gone, it puts down a crafting table, makes a new one from the kit and takes the table along. Low on logs, it also mines wood it finds underground, more than 64 blocks from home.", Fighter.ROAD);
         toggle(0, 1, "Keep it in the backpack", "Spare materials of the kit wait in your Sophisticated Backpack, out of the way. It takes them out when it needs them. Food, totems, torches and tools stay in the bag.", Fighter.KIT_PACK);
+        toggle(1, 1, "Plant trees again", "Where it cut down a tree it puts a sapling of the same sort. It takes 16 along from your chests when it goes for wood.", Fighter.REPLANT);
         box = field(cx, y0 + 68, half(), "Search an item to add", search, this::typing); if (!search.isEmpty()) setInitialFocus(box);
         String q = search.toLowerCase(Locale.ROOT).trim();
         add(new Flat(col(1), y0 + 68, half(), 18, 2, () -> "Comes from\t" + (Kit.box() == null ? "Any chest" : Kit.box().pos().toShortString()), () -> true, d -> { if (Kit.box() != null) { Fighter.put(Fighter.KIT_BOX, ""); said = "It takes the kit from any of its chests."; } else said = p == null ? "Join a world first." : Home.addKitBox(p); rebuildWidgets(); }),
@@ -655,7 +698,7 @@ public class MenuScreen extends Screen {
         toggle(1, 1, "Auto-totem", "Puts a Totem of Undying in your off hand. While working it stays there.", Fighter.TOTEM);
         toggle(0, 4, "Hit everything in reach", "Every swing also hits the other hostile mobs around you. The main target gets the full damage.", Fighter.AURA);
         toggle(1, 4, "Wall in while digging", "With two or more mobs or an archer close by, closes the gaps around you with cobblestone or dirt from your hotbar, then keeps digging.", Fighter.WALL);
-        add(new Flat(col(0), y0 + 26 + 5 * 21, half(), 18, 2, () -> "Spawners\t" + switch (Fighter.SPAWNERS.get()) { case AVOID -> "Avoid"; case BREAK -> "Break"; case IGNORE -> "Ignore"; }, () -> false, d -> Fighter.put(Fighter.SPAWNERS, Guard.Spawners.values()[Math.floorMod(Fighter.SPAWNERS.get().ordinal() + d, 3)])), "Avoid: marks it on the map and works somewhere else. Break: mines spawners it finds, so turn that off if you want to keep them for farms.");
+        add(new Flat(col(0), y0 + 26 + 5 * 21, half(), 18, 2, () -> "Spawners\t" + switch (Fighter.SPAWNERS.get()) { case AVOID -> "Avoid"; case BREAK -> "Break"; case IGNORE -> "Ignore"; case TAKE -> "Take along"; }, () -> false, d -> Fighter.put(Fighter.SPAWNERS, Guard.Spawners.values()[Math.floorMod(Fighter.SPAWNERS.get().ordinal() + d, 3)])), "Avoid: marks it on the map and works somewhere else. Break: mines spawners it finds, so turn that off if you want to keep them for farms. Take along: brings them home with a Silk Touch pickaxe, when it has armor, food and health for it.");
         toggle(1, 5, "Fight archers", "Shoots back when you carry a bow and arrows. Without one it runs archers down, or puts blocks in between when it can't reach them.", Fighter.RANGED);
         number(0, 2, "Avoid mobs with health", "While working alone, goes home when a hostile mob this strong comes close.", Fighter.BOSS_HEALTH, 50, 0, 1000);
         toggle(1, 2, "Avoid Chaos Islands", "Stops Baritone within 400 blocks of a Chaos Island.", Fighter.DANGER);
@@ -721,10 +764,75 @@ public class MenuScreen extends Screen {
         for (String n : l.subList(0, Math.min(14, l.size()))) { boolean is = k < own; add(new Flat(col(k % 2), y0 + 64 + k / 2 * 21, half(), 18, 2, () -> n + "\t" + (is ? "Friend" : "Not a friend"), () -> is, d -> { Parts.friend.accept(n); rebuildWidgets(); }), null); k++; } if (l.isEmpty()) label("Nobody else is here right now. You can also type /vanta friend Name.", cx, y0 + 68, TEXT);
     }
     /** Settings, one button per page. */
+    private Consumer<GuiGraphics> bars;
+    /** A bar that fills up, with a little light on its end */
+    private void bar(GuiGraphics g, int x, int y, int w, int h, float v, int color) { x += Math.round(slide(y)); round(g, x, y, w, h, 0xFF0E0C15, 0xFF15131E); int n = (int) ((w - 2) * Mth.clamp(v, 0, 1) * ease((System.nanoTime() - turned) / 1e9f / 0.9f)); if (n < 1) return; g.fillGradient(x + 1, y + 1, x + 1 + n, y + h - 1, mix(color, 0xFFFFFFFF, 0.25f), color); g.fill(x + n, y + 1, x + 1 + n, y + h - 1, 0xC0FFFFFF); }
+    private Flat tile(int x, int y, int w, int h, Item icon, String name, String sub, String tip, BooleanSupplier lit, Runnable r) { Flat f = new Flat(x, y, w, h, 6, () -> name, lit, d -> r.run()); f.icon = new ItemStack(icon); f.sub = sub; return add(f, tip); }
+    private void then(String r, boolean ok) { if (ok) { Fighter.say(r); said = ""; onClose(); } else { said = r; rebuildWidgets(); } }
+
+    // ---------------------------------------------------------------- the first page
+
+    private void start() {
+        var p = minecraft.player; if (p == null) { work(); return; } String q = searchBox(cw, "Find anything: torch, backpack, heal, chest..."); if (!q.isEmpty()) { results(q); return; }
+        boolean busy = Shift.on || Shift.busy() || Trip.on() || Trip.protect || Pal.on() || Handy.fetching() || BaritoneLink.working(); cards.add(new int[]{cx, y0 + 48, cw, 30}); live(() -> Shift.on || Shift.busy() ? Character.toUpperCase(Shift.describe().charAt(0)) + Shift.describe().substring(1) : Fighter.doing.isEmpty() || !busy ? "Ready. What should I do?" : Character.toUpperCase(Fighter.doing.charAt(0)) + Fighter.doing.substring(1), cx + 8, y0 + 53, busy ? 0xFFFFD080 : 0xFFFFFFFF);
+        live(() -> !said.isEmpty() ? said : busy ? Eta.line().isEmpty() ? "Working on it." : Eta.line() : "Or type in chat: vanta get me 20 pistons", cx + 8, y0 + 65, said.isEmpty() ? DIM : 0xFFFFD080);
+        if (busy) { action("Stop", cx + cw - 46, y0 + 54, 40, true, "Stops everything.", () -> { Fighter.halt(); rebuildWidgets(); }); if (Shift.on) add(new Flat(cx + cw - 100, y0 + 54, 50, 18, 1, () -> Fighter.held ? "Continue" : "Pause", () -> Fighter.held, d -> Fighter.hold()), "Key: Right Alt."); }
+        int th = Mth.clamp((h - 82 - 8) / 5 - 3, 18, 28), tw = (cw - 6) / 3, y = y0 + 82; int[] n = {0}; BiConsumer<Flat, Integer> none = null;
+        Object[][] t = {{Items.IRON_PICKAXE, "Mine", "the blocks you picked", "Mines what's on your list and takes it home.", (Runnable) () -> launch(false)}, {Items.ENDER_CHEST, "Loot", "chests around here", "Walks from loot chest to loot chest.", (Runnable) () -> launch(true)}, {Items.ROTTEN_FLESH, "Farm", "mobs, crops, animals", "Mobs for their drops, ripe crops, or animals in a pen.", (Runnable) () -> go(at("Farm", 0))},
+            {Items.CRAFTING_TABLE, "Make", "anything you need", "Crafts it, and gets what's missing.", (Runnable) () -> go(at("Craft", 0))}, {Items.OAK_DOOR, "Build a house", "98 to choose from", "Pick one with a picture. It gets the blocks and builds it.", (Runnable) () -> go(at("Build", HOUSES))}, {Items.STONE_BRICKS, "Megabase", "rooms on a grid", "A base with roads that grows by itself.", (Runnable) () -> go(at("Build", MEGA))},
+            {Items.TORCH, "Light up", "no more mobs at home", "Puts torches wherever it's dark enough for mobs, out to 32 blocks from here.", (Runnable) () -> { String r = Lights.start(p, 32); then(r, Lights.waiting()); }}, {Items.HOPPER, "Sort chests", "everything in its place", "Puts everything where the labels and signs say.", (Runnable) () -> { Shift.startSort(); if (Shift.on) onClose(); else rebuildWidgets(); }}, {Items.BUNDLE, "Loadouts", "your gear in one click", "Save what you carry, and get the whole set back later.", (Runnable) () -> go(at("Loadouts", 0))},
+            {Items.RED_BED, "Go home", "and unload", "Takes you home and puts your loot away.", (Runnable) () -> { onClose(); Shift.comeHome(); }}, {Items.SHIELD, "Protect me", "while I'm away", "Stays here, fights what attacks, eats, and gets you out when it's bad. Ends when you move.", (Runnable) () -> { onClose(); Trip.protect(p); }}, {Items.LEAD, "Follow me", Team.mates.isEmpty() ? "needs your 2nd account" : Team.mates.get(0).name(), "Your other account comes along, fights and carries.", (Runnable) () -> then(Talk.hear(p, "follow me"), !Team.mates.isEmpty())},
+            {Items.EXPERIENCE_BOTTLE, "Quest rewards", "collect them all", "Takes what your finished quests give, the best where there's a choice.", (Runnable) () -> { String r = Quests.start(p); then(r == null ? "Collecting your quest rewards." : r, r == null); }}, {Items.CLOCK, "Daily routine", "one after another", "Set it once, and it goes down the list.", (Runnable) () -> go(at("Routine", 0))}, {Items.RECOVERY_COMPASS, "Get my stuff", "after you died", "Goes back to where you died and picks up your things.", (Runnable) () -> { String r = Handy.fetch(p); then(r, Handy.fetching()); }}};
+        for (int i = 0; i < t.length; i++) { Object[] o = t[i]; String name = (String) o[1]; tile(cx + i % 3 * (tw + 3), y + i / 3 * (th + 3), tw, th, (Item) o[0], name, (String) o[2], (String) o[3], () -> name.equals("Protect me") && Trip.protect || name.equals("Mine") && Shift.kind().equals("mine") || name.equals("Loot") && Shift.kind().equals("loot"), (Runnable) o[4]); }
+    }
+    private static Nav at(String tab, int mode) { for (Group g : GROUPS) for (Nav n : g.pages) if (n.tab.equals(tab) && n.mode == mode) return n; return new Nav(tab, tab, mode); }
+
+    // ---------------------------------------------------------------- finding any button or setting
+
+    private record Hit(Spot spot, String name, String tip, String where) {}
+    private static List<Hit> hits; private static boolean scanning;
+    /** Goes through every page once and remembers what's on it */
+    private void scan() {
+        Spot was = new Spot(tab, page, search, picking, mods, potting, boxing, hinting, farm, more()); String s0 = said; boolean m0 = mega, g0 = gallery, h0 = handy; scanning = true; Map<String, Hit> all = new LinkedHashMap<>();
+        List<Nav> l = new ArrayList<>(); for (Group g : GROUPS) if (!g.name.equals("Start")) l.addAll(List.of(g.pages)); for (String[] m : MORE) l.add(new Nav(m[0], m[0])); l.add(new Nav("Small helpers", "Other", HELPERS));
+        try { for (Nav n : l) for (int f = 0; f < (n.tab.equals("Farm") ? FARMS.length : 1); f++) try { set(n); farm = f; clearWidgets(); build(); String where = n.tab.equals("Farm") ? "Farm: " + FARMS[f] : n.name; Spot at = new Spot(tab, 0, "", picking, mods, potting, boxing, hinting, farm, more()); all.putIfAbsent(n.name + "|", new Hit(at, n.name, "Open this page.", group().name));
+            for (var c : children()) if (c instanceof Flat b && b.tip != null && (b.style == 1 || b.style == 2) && b.active) { String t = b.label.get().split("\t")[0].trim(); if (t.length() > 2 && t.length() < 40 && !t.matches("Back|Open|Close|[<>x+-]|\\d.*")) all.putIfAbsent(t + "|" + where, new Hit(at, t, b.tip, where)); } } catch (RuntimeException | LinkageError e) { /* that page just isn't in the search */ } }
+        finally { tab = was.tab; page = was.page; search = was.search; picking = was.picking; mods = was.mods; potting = was.potting; boxing = was.boxing; hinting = was.hinting; farm = was.farm; mega = m0; gallery = g0; handy = h0; said = s0; scanning = false; hits = List.copyOf(all.values()); }
+    }
+    private void results(String q) {
+        if (hits == null) { String keep = search; scan(); search = keep; clearWidgets(); icons.clear(); hovers.clear(); build(); return; } List<String> w = List.of(q.split("\\s+"));
+        ToIntFunction<Hit> v = x -> { String a = x.name.toLowerCase(Locale.ROOT), b = (x.tip + " " + x.where).toLowerCase(Locale.ROOT); int n = 0; for (String s : w) n += a.startsWith(s) ? 12 : a.contains(" " + s) ? 9 : a.contains(s) ? 6 : b.contains(s) ? 2 : -100; return n; };
+        List<Hit> l = hits.stream().filter(x -> v.applyAsInt(x) > 0).sorted(Comparator.comparingInt((Hit x) -> -v.applyAsInt(x))).toList(); int rows = Math.max(1, (h - 48 - 28) / 26); pager(l.size(), rows); if (l.isEmpty()) { label("Nothing with \"" + q + "\". Try another word.", cx, y0 + 54, DIM); return; }
+        for (int i = 0; i < rows && page * rows + i < l.size(); i++) { Hit x = l.get(page * rows + i); Flat f = tile(cx, y0 + 48 + i * 26, cw, 24, icon(x), x.name, x.where + "  -  " + x.tip.split("\n")[0], x.tip, () -> false, () -> { Spot s = x.spot; inner(); tab = s.tab; page = 0; search = ""; picking = s.picking; mods = s.mods; potting = s.potting; boxing = s.boxing; hinting = s.hinting; farm = s.farm; more(s.more); mark = x.name; markAt = System.nanoTime(); rebuildWidgets(); }); }
+    }
+    private static Item icon(Hit x) { int t = tab; try { tab = x.spot.tab; return group().icon; } finally { tab = t; } }
+
+    // ---------------------------------------------------------------- loadouts and the overview
+
+    private static String naming2 = "";
+    private void loadouts() {
+        var p = minecraft.player; if (p == null) { label("Join a world first.", cx, y0 + 34, TEXT); return; } box = field(cx, y0 + 26, cw - 104, "Name: mining, boss fight...", naming2, x -> naming2 = x);
+        action("Save what I carry", cx + cw - 100, y0 + 26, 100, true, "Everything in your bag and hotbar right now, and where it is. The same name again replaces the old one.", () -> { said = Sets.save(p, naming2); if (said.startsWith("Saved") || said.startsWith("Changed")) naming2 = ""; rebuildWidgets(); });
+        List<Sets.Set_> l = Sets.list(); live(() -> !said.isEmpty() ? said : l.isEmpty() ? "Nothing saved yet. Get dressed for a job, give it a name, and press Save." : "Click one and I get it from your chests. In chat: vanta get my mining set.", cx, y0 + 50, said.isEmpty() ? DIM : 0xFFFFD080); int rows = Math.max(1, (h - 62 - 28) / 30); pager(l.size(), rows);
+        for (int i = 0; i < rows && page * rows + i < l.size(); i++) { Sets.Set_ s = l.get(page * rows + i); int y = y0 + 62 + i * 30, lack = Sets.lacks(p, s).size(); tile(cx, y, cw - 24, 27, s.icon(), s.name(), s.all().size() + " stacks, " + s.kinds() + " kinds" + (lack == 0 ? ", all on you" : ", " + lack + " to get"), "Gets what's missing and puts your hotbar in the same order.", () -> lack == 0, () -> { String r = Sets.get(p, s); then(r, Sets.busy()); });
+            for (int k = 0; k < Math.min(5, s.all().size()); k++) { icons.add(new Icon(new ItemStack(s.all().get(k).item()), cx + cw - 32 - (k + 1) * 17, y + 6)); } careful("x", cx + cw - 20, y + 4, 20, "Forgets this loadout.", () -> Sets.remove(s.name())); }
+    }
+    private void overview() {
+        var p = minecraft.player; if (p == null) { label("Join a world first.", cx, y0 + 34, TEXT); return; } Ledger.View v = Ledger.view(); int f = Mega.full(); cards.add(new int[]{cx, y0 + 26, cw, 34});
+        label(v.kinds() == 0 ? "I haven't looked into your chests yet. Press Sort chests, or send me home once." : String.format(Locale.US, "%,d items of %d kinds in %d chests", v.items(), v.kinds(), Home.chests().size()), cx + 8, y0 + 31, TEXT); label(f < 0 ? "How full they are I know after my next visit." : f + "% full", cx + 8, y0 + 46, f < 0 ? DIM : f >= 85 ? BAD : f >= 70 ? 0xFFFFD080 : GOOD); if (f >= 0) bars = g -> bar(g, cx + 62, y0 + 46, cw - 72, 8, f / 100f, f >= 85 ? 0xFFFF6A7C : f >= 70 ? 0xFFFFB84A : 0xFF58D68D);
+        if (v.kinds() == 0) { action("Sort chests", cx, y0 + 66, 90, true, null, () -> { Shift.startSort(); if (Shift.on) onClose(); else rebuildWidgets(); }); return; }
+        int y = y0 + 66, rows = Mth.clamp((h - 66 - 14 - 22) / 19, 1, 7), third = (cw - 6) / 3; String[] head = {"Running low", "Piling up", "Takes the most room"}; for (int c = 0; c < 3; c++) label(head[c], cx + c * (third + 3) + 2, y, c == 0 ? 0xFFFF9AA6 : c == 1 ? GOOD : 0xFFB58CFF);
+        for (int i = 0; i < rows; i++) { int yy = y + 12 + i * 19; if (i < v.down().size()) { Ledger.Move m = v.down().get(i); row(cx, yy, third, m.item(), m.now() == 0 ? "gone" : m.now() + ", " + Ledger.span(Math.min(9999, m.left())), Craft.name(m.item()) + ": " + m.now() + " left, " + m.change() + " in " + Ledger.span(v.hours()) + ". At this pace it's gone in " + Ledger.span(Math.min(9999, m.left())) + ".\nClick to keep it in stock.", () -> { Stock.set(BuiltInRegistries.ITEM.getKey(m.item()).toString(), 64); go(at("Stock", 0)); }); }
+            if (i < v.up().size()) { Ledger.Move m = v.up().get(i); row(cx + third + 3, yy, third, m.item(), "+" + m.change(), Craft.name(m.item()) + ": " + m.now() + " now, " + m.change() + " more than " + Ledger.span(v.hours()) + " ago.\nClick to see where it is.", () -> { String r = Where.show(m.item()); then(r, true); }); }
+            if (i < v.big().size()) { var e = v.big().get(i); row(cx + 2 * (third + 3), yy, third, e.getKey(), e.getValue() + " st.", Craft.name(e.getKey()) + " fills " + e.getValue() + " stacks.\nClick to clean out what you don't need.", () -> go(at("Clean", 0))); } }
+        if (v.hours() == 0) label("I just started keeping track. What goes up and down shows after 15 minutes.", cx, y0 + h - 18, DIM); else label("Compared with " + Ledger.span(v.hours()) + " ago. Hover for more, click to do something about it.", cx, y0 + h - 18, DIM);
+    }
+    private void row(int x, int y, int w, Item i, String right, String tip, Runnable r) { icons.add(new Icon(new ItemStack(i), x + 2, y + 1)); int room = w - 30 - font.width(right); String n = Craft.name(i); add(new Flat(x, y, w, 18, 2, () -> "    " + font.plainSubstrByWidth(n, Math.max(20, room)) + "\t" + right, () -> true, d -> r.run()), tip); }
+
     private void hub() {
-        label("Everything here works out of the box. Change what you like.", cx, y0 + 28, DIM);
-        for (int i = 0; i < MORE.length; i++) { String[] m = MORE[i]; int x = col(i % 2), y = y0 + 40 + i / 2 * 27; cards.add(new int[]{x, y, half(), 25}); add(new Flat(x + half() - 40, y + 3, 36, 18, 1, () -> "Open", () -> false, d -> { show(m[0].toLowerCase(Locale.ROOT)); rebuildWidgets(); }), m[1]); label(m[0], x + 7, y + 3, TEXT); label(font.plainSubstrByWidth(m[1], half() - 52), x + 7, y + 14, DIM); }
-        int y = y0 + 150;
+        label("Everything works out of the box. Can't find something? Search for it on the Start page.", cx, y0 + 28, DIM); Item[] pic = {Items.TOTEM_OF_UNDYING, Items.BARRIER, Items.BUNDLE, Items.CHEST_MINECART, Items.ZOMBIE_HEAD, Items.FILLED_MAP, Items.COMPARATOR, Items.ELYTRA, Items.ENCHANTED_BOOK}; int tw = (cw - 6) / 3;
+        for (int i = 0; i < MORE.length; i++) { String[] m = MORE[i]; tile(cx + i % 3 * (tw + 3), y0 + 42 + i / 3 * 31, tw, 28, pic[i], m[0], m[1], null, () -> false, () -> { show(m[0].toLowerCase(Locale.ROOT)); rebuildWidgets(); }); }
+        int y = y0 + 140;
         add(new Flat(col(0), y, half(), 18, 2, () -> "Takes care of itself", Fighter.SELF::get, d -> Fighter.put(Fighter.SELF, !Fighter.SELF.get())), "Out of tools or food, it makes or gets its own instead of stopping: from the chests, or from nothing if it has to.");
         add(new Flat(col(1), y, half(), 18, 2, () -> "Start when I'm away\t" + (Fighter.AWAY.get() == 0 ? "Never" : Fighter.AWAY.get() + " min"), () -> true, d -> { int[] v = {0, 3, 5, 10, 15, 30, 60}; int k = 0; for (int i = 0; i < v.length; i++) if (v[i] <= Fighter.AWAY.get()) k = i; Fighter.put(Fighter.AWAY, v[Math.floorMod(k + d, v.length)]); }), "Starts working by itself when nobody touches the mouse or keyboard for this long. It counts down 15 seconds first, and stops when you're back.");
         add(new Flat(col(0), y + 21, half(), 18, 2, () -> "Even ores", Fighter.EVEN::get, d -> Fighter.put(Fighter.EVEN, !Fighter.EVEN.get())), "With several ores on your list, it leaves one alone while it's far ahead of the others and there's something rarer around. What it passes on the way it still takes.");
@@ -922,8 +1030,25 @@ public class MenuScreen extends Screen {
     }
     private int h() { return h; }
 
+    private static boolean mega; private static String roomKind = "storage";
+    /** The grid from above: click a plot and the room goes there */
+    private void mega() {
+        var p = minecraft.player; Mega.Grid g = Mega.grid(); int s = Mth.clamp((h - 56) / 7 - 3, 14, 24), x = cx, y = y0 + 28;
+        for (int j = -3; j <= 3; j++) for (int i = -3; i <= 3; i++) {
+            Mega.Cell c = new Mega.Cell(i, j); Mega.Plot q = g == null ? null : g.plots.get(c); boolean by = false; if (g != null && q == null) for (int[] d : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) { Mega.Plot z = g.plots.get(new Mega.Cell(i + d[0], j + d[1])); by |= z != null && z.done; } if (g == null && i == 0 && j == 0) by = true;
+            String t = q == null ? by ? "+" : "" : switch (q.kind) { case "hall" -> g.deep ? "\u2193" : "H"; case "storage" -> "S"; case "workshop" -> "W"; default -> "M"; }; if (q == null && !by) { plots.add(new int[]{x + (i + 3) * (s + 3), y + (j + 3) * (s + 3), s}); continue; }
+            add(new Flat(x + (i + 3) * (s + 3), y + (j + 3) * (s + 3), s, s, 1, () -> t, () -> q != null && q.done, d -> { if (q != null || p == null) return; String r = Mega.add(p, roomKind, g == null ? null : c, null); if (Mega.waiting()) { Fighter.say(r); said = ""; onClose(); } else { said = r; rebuildWidgets(); } }), q == null ? "Build a " + Mega.name(roomKind).toLowerCase(Locale.ROOT) + " here." : Mega.name(q.kind) + (q.done ? "" : ", not finished yet"));
+        }
+        int rx = x + 7 * (s + 3) + 10, rw = cx + cw - rx, n = 0; label("What goes there", rx, y, DIM); for (String k : Mega.KINDS) { add(new Flat(rx, y + 12 + n++ * 20, rw, 18, 1, () -> Mega.name(k), () -> roomKind.equals(k), d -> { roomKind = k; rebuildWidgets(); }), switch (k) { case "storage" -> "16 double chests along the walls."; case "workshop" -> "12 furnaces, two crafting tables and a chest."; default -> "Empty and lit, for your machines."; }); }
+        y += 76; add(new Flat(rx, y, rw, 18, 2, () -> "Grows by itself\t" + (Fighter.MEGA_AUTO.get() ? Fighter.MEGA_FULL.get() + "%" : "Off"), Fighter.MEGA_AUTO::get, d -> Fighter.put(Fighter.MEGA_AUTO, !Fighter.MEGA_AUTO.get())), "While it mines, farms or loots: when the chests are this full, it builds another storage room and then goes on.");
+        if (g == null) { add(new Flat(rx, y + 20, rw, 18, 2, () -> "Under the ground", Fighter.MEGA_DEEP::get, d -> Fighter.put(Fighter.MEGA_DEEP, !Fighter.MEGA_DEEP.get())), "On: dug out of the rock, with stairs down. Off: on top of flat land."); add(new Flat(rx, y + 40, rw, 18, 2, () -> "Made of\t" + Mega.STYLES[Fighter.MEGA_STYLE.get()], () -> true, d -> Fighter.put(Fighter.MEGA_STYLE, (Fighter.MEGA_STYLE.get() + 1) % 3)), "Cobblestone is the quickest, it mostly comes out of the hole. The others have to be smelted first."); }
+        else { int f = Mega.full(); label(g.rooms() + (g.rooms() == 1 ? " room" : " rooms") + (f < 0 ? "" : ", chests " + f + "% full"), rx, y + 26, TEXT); }
+        live(() -> !said.isEmpty() ? said : g == null ? "Click + to start it near your home." : "Click + to build there. North is up.", cx, y0 + h - 20, said.isEmpty() ? DIM : 0xFFFFD080);
+    }
+    private final List<int[]> plots = new ArrayList<>();
+
     private void build_() {
-        var p = minecraft.player;
+        var p = minecraft.player; plots.clear();
         if ((Shift.build || Build.until > 0) && Build.print != null && p != null) {
             label(Build.print.name, cx, y0 + 30, TEXT); live(() -> Build.until > 0 ? "Waiting. Tries again in " + Eta.nice(Math.max(0, Build.until - System.currentTimeMillis()) / 1000.0) : !Build.collecting().isEmpty() ? Build.collecting() : "Now: " + Shift.describe(), cx, y0 + 42, 0xFFFFD080); live(() -> Build.left < 0 ? "" : Build.left + " of " + Build.total + " blocks left   " + Eta.line(), cx, y0 + 54, DIM);
             action("Stop building", cx + cw - 90, y0 + 26, 90, true, "What's built stays. Start the same blueprint at the same spot to go on.", () -> { Fighter.halt(); rebuildWidgets(); });
@@ -942,7 +1067,7 @@ public class MenuScreen extends Screen {
             if (p != null) { live(() -> !said.isEmpty() ? said : !Build.unknown.isEmpty() ? "Not in this pack, left out: " + String.join(", ", Build.unknown.stream().limit(3).toList()) : "Starts at your feet and goes south-east. The box shows where.", cx, y0 + h - 48, said.isEmpty() ? DIM : 0xFFFFD080); add(new Flat(cx + cw - 110, y0 + h - 34, 110, 22, 1, () -> "Build it here", () -> true, d -> { String no = Build.start(p, print); if (no != null) { said = no; rebuildWidgets(); } else onClose(); }), "Beta. Brings the blocks in loads. If something's in the way it asks you first, and looks for a better spot when you don't answer."); }
             return;
         }
-        if (gallery) { houses(); return; } action("Houses", cx + cw - 148, y0 + 5, 72, false, "Buildings to choose from, with pictures.", () -> { gallery = true; page = 0; rebuildWidgets(); });
+        if (mega) { mega(); return; } if (gallery) { houses(); return; } action("Houses", cx + cw - 148, y0 + 5, 72, false, "Buildings to choose from, with pictures.", () -> { gallery = true; page = 0; rebuildWidgets(); });
         label("Beta. Put .litematic, .schem or .nbt files in the folder.", cx, y0 + 30, DIM);
         action("Open folder", cx + cw - 72, y0 + 5, 72, false, null, () -> { try { java.nio.file.Files.createDirectories(Build.folder()); } catch (java.io.IOException e) { return; } net.minecraft.Util.getPlatform().openFile(Build.folder().toFile()); });
         add(new Flat(cx + cw - 130, y0 + h - 23, 130, 18, 2, () -> "Collect first", Fighter.BUILD_FIRST::get, d -> Fighter.put(Fighter.BUILD_FIRST, !Fighter.BUILD_FIRST.get())), "Makes and fetches everything a building needs before the first block. Off: starts with what's there and gets the rest in between.");
@@ -959,7 +1084,7 @@ public class MenuScreen extends Screen {
         String[] names = {"All", "Bases", "Structures", "Spawners", "Loot", "Portals", "For later"};
         add(new Flat(cx, y0 + 26, 90, 18, 1, () -> names[sorted], () -> sorted != 0, d -> { sorted = Math.floorMod(sorted + d, names.length); page = 0; rebuildWidgets(); }), "What to list. Click for the next, right-click to go back.");
         add(new Flat(cx + 94, y0 + 26, 112, 18, 2, () -> "Look around", Fighter.FINDER::get, d -> Fighter.put(Fighter.FINDER, !Fighter.FINDER.get())), "Notices bases, spawners, loot and portals in the land that has loaded around you.");
-        add(new Flat(cx + 210, y0 + 26, cw - 210, 18, 2, () -> "Bases on map", Fighter.FIND_MARK::get, d -> { Fighter.put(Fighter.FIND_MARK, !Fighter.FIND_MARK.get()); MapLink.tidy(); }), "Adds a JourneyMap waypoint for each base it finds.");
+        add(new Flat(cx + 210, y0 + 26, cw - 210, 18, 2, () -> "On the map", Fighter.FIND_MARK::get, d -> { Fighter.put(Fighter.FIND_MARK, !Fighter.FIND_MARK.get()); MapLink.tidy(); }), "Adds a JourneyMap waypoint for each base it finds.");
         int from = 48;
         if (Home.admin(p)) { // the server knows where every structure is
             if (Find.kinds.isEmpty()) Find.names();
@@ -1021,10 +1146,13 @@ public class MenuScreen extends Screen {
             java.util.function.Supplier<Team.Mate> m = () -> Team.mates.stream().filter(x -> x.name().equals(n)).findFirst().orElse(null);
             live(() -> n + (m.get() == null ? ", gone" : ", Vanta " + m.get().version() + (m.get().from(p) > 1e8 ? ", in another dimension" : ", " + (int) m.get().from(p) + " blocks away")), cx + 7, y + 5, TEXT);
             live(() -> m.get() == null ? "" : m.get().doing(), cx + 7, y + 17, 0xFFFFD080);
-            int x = cx + cw - 212; String[][] b = {{"Start", "start", "Starts working on its list."}, {"Stop", "stop", "Stops what it's doing."}, {"Home", "home", "Comes home."}, {"My list", "", "Gives it the same blocks to collect as you."}};
+            int x = cx + cw - 263; String[][] b = {{"Follow", "say follow me", "Comes along with you: fights, picks up what's lying around, and takes it home when its bag is full."}, {"Start", "start", "Starts working on its list."}, {"Stop", "stop", "Stops what it's doing."}, {"Home", "home", "Comes home."}, {"My list", "", "Gives it the same blocks to collect as you."}};
             for (String[] c : b) { action(c[0], x, y + 19, c[0].length() > 5 ? 56 : 48, false, c[2], () -> { if (c[1].isEmpty()) Team.sendList(n); else Team.send(n, c[1]); said = "Told " + n + "."; }); x += 51; } }
     }
+    private static boolean handy;
     private void settings() {
+        action(handy ? "Back" : "Small helpers", cx + cw - 90, y0 + 5, 90, false, handy ? null : "For when you play yourself.", () -> { handy = !handy; rebuildWidgets(); });
+        if (handy) { toggle(0, 0, "Offer my things back", "After you died: a button in chat that sends it back to pick up what you lost.", Fighter.LOST); label("In chat: \"vanta get my stuff\" and \"vanta again\", which repeats your last order.", cx, y0 + 54, DIM); return; }
         add(new Flat(col(0), y0 + 26, half(), 18, 2, () -> "Fight\t" + switch (Fighter.MODE.get()) { case AUTO -> "With Baritone"; case ON -> "Always"; case OFF -> "Never"; }, () -> false,
             d -> Fighter.put(Fighter.MODE, Fighter.Mode.values()[Math.floorMod(Fighter.MODE.get().ordinal() + d, 3)])), "With Baritone: fights only while it's working. Always: fights while you play too, and eats or puts a totem on when you're badly hurt. After Stop it guards you for half a minute, unless you move.");
         toggle(1, 0, "Impossible parkour", "Big jumps, walking up full blocks, no fall damage, and saving itself from lava and the void. Only for servers that allow it.", Fighter.PARKOUR);
@@ -1051,11 +1179,15 @@ public class MenuScreen extends Screen {
     @Override public void render(GuiGraphics g, int mx, int my, float dt) {
         if (minecraft.level == null) { g.fillGradient(0, 0, width, height, 0xFF07060B, 0xFF120D1D); Logo.embers(g, 0, 0, width, height, (System.nanoTime() - opened) / 1e9f, 46, 1); }
         else renderTransparentBackground(g);
-        g.fill(x0, y0, x0 + w, y0 + h, BG); g.fill(x0, y0, x0 + 76, y0 + h, SIDE); g.fill(x0, y0, x0 + w, y0 + 1, ACCENT);
-        float now = (System.nanoTime() - opened) / 1e9f, size = 60f / Logo.TW;
-        Logo.menu(g, x0 + 8, y0 + 7, size, now);
+        float now = (System.nanoTime() - opened) / 1e9f, in = ease(now / 0.35f), size = 62f / Logo.TW, turn = ease((System.nanoTime() - turned) / 1e9f / 0.3f); g.pose().pushPose(); if (in < 1) { float z = 0.94f + 0.06f * in; g.pose().translate(width / 2f, height / 2f, 0); g.pose().scale(z, z, 1); g.pose().translate(-width / 2f, -height / 2f, 0); }
+        for (int i = 1; i <= 7; i++) g.fill(x0 - i, y0 - i, x0 + w + i, y0 + h + i, (int) (26 * in * (1 - i / 8f)) << 24 | 0x1A0B33); // a soft shadow
+        round(g, x0, y0, w, h, 0xF6171425, BG); g.fillGradient(x0, y0 + 1, x0 + SIDEW, y0 + h - 1, 0xFF13101F, SIDE); g.fillGradient(x0 + SIDEW, y0, x0 + SIDEW + 1, y0 + h, 0x809B5CFF, 0x109B5CFF);
+        g.fillGradient(x0 + SIDEW + 1, y0, x0 + w, y0 + 24, 0x2A9B5CFF, 0x009B5CFF); g.fill(x0 + 1, y0, x0 + w - 1, y0 + 1, ACCENT); float run = now * 0.22f % 1; for (int i = 0; i < 60; i++) { int a = x0 + 1 + (int) ((w - 2) * ((run + i / 400f) % 1)); g.fill(a, y0, a + 2, y0 + 1, (int) (255 * Mth.sin(i / 60f * 3.14f)) << 24 | 0xE8D8FF); }
+        g.enableScissor(x0, y0, x0 + w, y0 + h); Logo.embers(g, x0, y0, SIDEW, h, now, 9, 0.55f); Logo.embers(g, x0 + SIDEW, y0 + h - 70, w - SIDEW, 70, now, 7, 0.28f); g.disableScissor();
+        Logo.menu(g, x0 + 11, y0 + 8, size, now); if (!crumb.isEmpty()) { g.pose().pushPose(); g.pose().translate(cx, y0 + 4, 0); g.pose().scale(0.6f, 0.6f, 1); g.drawString(font, crumb.toUpperCase(Locale.ROOT), 0, 0, 0xFFB58CFF, false); g.pose().popPose(); }
         if (stage) { g.fill(cx, y0 + 26, cx + cw, y0 + h - 40, 0xFF08070D); g.enableScissor(cx, y0 + 26, cx + cw, y0 + h - 40); Logo.embers(g, cx, y0 + 26, cw, h - 66, now0(), 26, 1); Logo.show(g, cx + cw / 2f, y0 + 26 + (h - 66) * 0.46f, cw * 0.7f / Logo.W, now0()); g.disableScissor(); }
-        for (int[] c : cards) g.fill(c[0], c[1], c[0] + c[2], c[1] + c[3], CARD);
+        for (int[] c : cards) { int d = Math.round(slide(c[1])); round(g, c[0] + d, c[1], c[2], c[3], 0xFF211E2E, 0xFF171521); g.fill(c[0] + d + 1, c[1], c[0] + d + c[2] - 1, c[1] + 1, 0x12FFFFFF); }
+        for (int[] q : plots) g.fill(q[0], q[1], q[0] + q[2], q[1] + q[2], 0x14FFFFFF);
         if (framed != null) { g.fill(cx - 1, y0 + 49, cx + Houses.PW + 1, y0 + 51 + Houses.PH, CARD); g.blit(framed.picture(), cx, y0 + 50, 0, 0, Houses.PW, Houses.PH, Houses.PW, Houses.PH); }
         super.render(g, mx, my, dt);
         for (Tag t : tags) { g.pose().pushPose(); g.pose().translate(t.right - font.width(t.text) * 0.75f, t.y + 1, 0); g.pose().scale(0.75f, 0.75f, 1); g.drawString(font, t.text, 0, 0, 0xFF6F6A85, false); g.pose().popPose(); }
@@ -1064,10 +1196,10 @@ public class MenuScreen extends Screen {
             String s = l.text.get(); if (s.isEmpty()) continue; int end = x0 + w - 4;
             for (var c : children()) if (c instanceof AbstractWidget b && b.visible && b.getX() > l.x && b.getX() - 3 < end && b.getY() < l.y + 8 && b.getY() + b.getHeight() > l.y) end = b.getX() - 3;
             int room = Math.max(10, end - l.x), wide = font.width(s); float z = wide <= room ? 1 : Math.max(0.7f, room / (float) wide); if (wide * z > room + 1) s = font.plainSubstrByWidth(s, (int) (room / z) - 6) + "...";
-            if (z == 1) { g.drawString(font, s, l.x, l.y, l.color, false); continue; }
-            g.pose().pushPose(); g.pose().translate(l.x, l.y + 4 * (1 - z), 0); g.pose().scale(z, z, 1); g.drawString(font, s, 0, 0, l.color, false); g.pose().popPose();
+            float d = l.y < y0 + 20 ? 0 : slide(l.y); g.pose().pushPose(); g.pose().translate(l.x + d, l.y + 4 * (1 - z), 0); g.pose().scale(z, z, 1); g.drawString(font, s, 0, 0, l.color, false); g.pose().popPose();
         }
-        for (Icon i : icons) try { g.renderItem(i.s, i.x, i.y); } catch (RuntimeException | LinkageError e) { icons.remove(i); Report.crashed(e); break; }
+        for (Icon i : icons) try { g.renderItem(i.s, i.x + Math.round(slide(i.y)), i.y); } catch (RuntimeException | LinkageError e) { icons.remove(i); Report.crashed(e); break; }
+        if (bars != null) bars.accept(g); if (turn < 1) { g.pose().pushPose(); g.pose().translate(0, 0, 300); g.fill(x0 + SIDEW + 1, y0 + 24, x0 + w - 1, y0 + h - 1, mix(0xFF100F17, 0x00100F17, turn)); g.pose().popPose(); } g.pose().popPose();
         for (Hover v : hovers) if (mx > cx && mx < cx + cw && my >= v.y && my < v.y + 11) g.renderTooltip(font, font.split(Component.literal(v.text), 260), mx, my);
     }
     @Override public boolean keyPressed(int key, int scan, int mods) {

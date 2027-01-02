@@ -37,11 +37,11 @@ final class Fighter {
     static final ModConfigSpec.EnumValue<Guard.Spawners> SPAWNERS;
     static final ModConfigSpec.IntValue STOP_HEALTH, LOGOUT_HEALTH, FLEE_HEALTH, BOSS_HEALTH, MAX_HOPS, LOOK, RADIUS, GOAL, HOURS, DEATHS, LOOT_RANGE, HUNT_GOAL, SMITH_KEEP, POT_COUNT, APART, AWAY, KEEP_LEVELS, BASE_SIZE;
     static final ModConfigSpec.ConfigValue<String> AI_URL, AI_MODEL;
-    static final ModConfigSpec.BooleanValue AI, AI_SOLVE, COLONY, ROUTINE_LOOP, CARRY_ON, CLEAN_AUTO, STOCK, COOKED, SWIM, INFUSE, STONES, EAT, TOTEM, ESCAPE, JUNK, NEARBY, BRIGHT, PARKOUR, DANGER, UNSTICK, BLOCKS, LOGOUT, ARRIVE_LOGOUT, HUD, RECONNECT, TRASH, LOOT_ANY, BACKPACK, BUILD_FIRST, BUILD_HOP, KIT_PACK, UNLOAD, GEAR, SMITH, KIT, ROAD, POTS, AURA, WALL, RANGED, STAY, EVEN, GRAB, TEAM, SHARE_LOOT, FETCH, SELF, SLEEP, RTP, FINDER, FIND_MARK, MAP_HOME, MAP_WORK, MAP_DANGER, MAP_SPAWNER, MAP_LATER, MAP_DIED, ULTIMINE, CLOUD, WEAR, FLY, MELT, PROTECT, DOORS;
+    static final ModConfigSpec.BooleanValue AI, AI_SOLVE, MEGA_AUTO, MEGA_DEEP, REPLANT, LOST, COLONY, ROUTINE_LOOP, CARRY_ON, CLEAN_AUTO, STOCK, COOKED, SWIM, INFUSE, STONES, EAT, TOTEM, ESCAPE, JUNK, NEARBY, BRIGHT, PARKOUR, DANGER, UNSTICK, BLOCKS, LOGOUT, ARRIVE_LOGOUT, HUD, RECONNECT, TRASH, LOOT_ANY, BACKPACK, BUILD_FIRST, BUILD_HOP, KIT_PACK, UNLOAD, GEAR, SMITH, KIT, ROAD, POTS, AURA, WALL, RANGED, STAY, EVEN, GRAB, TEAM, SHARE_LOOT, FETCH, SELF, SLEEP, RTP, FINDER, FIND_MARK, MAP_HOME, MAP_WORK, MAP_DANGER, MAP_SPAWNER, MAP_LATER, MAP_DIED, ULTIMINE, CLOUD, WEAR, FLY, MELT, PROTECT, DOORS;
     static final ModConfigSpec.EnumValue<Hunger.Keep> KEEP_INV;
-    static final ModConfigSpec.ConfigValue<List<? extends String>> ALWAYS, NEVER, MINE, CHESTS, KEEP, TOSS, BRING, HUNT, PREY, KIT_LIST, STOCK_LIST, CLEAN_LIST, ROUTINE, MOVING, BEFORE;
+    static final ModConfigSpec.ConfigValue<List<? extends String>> ALWAYS, NEVER, MINE, CHESTS, KEEP, TOSS, BRING, HUNT, PREY, KIT_LIST, STOCK_LIST, CLEAN_LIST, ROUTINE, MOVING, BEFORE, LOADOUTS;
     static final ModConfigSpec.ConfigValue<String> HOME_POS, HOME_CMD, BACK_CMD, CHECKPOINT, TRASH_CMD, WEBHOOK, BIN, KIT_BOX, HOME_ON, POT_SOIL, POT_PLANT;
-    static final ModConfigSpec.IntValue CROP_RANGE, HERD_KEEP;
+    static final ModConfigSpec.IntValue MEGA_STYLE, MEGA_FULL, CROP_RANGE, HERD_KEEP;
     static final ModConfigSpec.BooleanValue CROP_STAY, HERD_BREED, HERD_TAKE, HERD_SHEAR, HERD_STAY, SUGGEST;
     static final ModConfigSpec.ConfigValue<List<? extends String>> CROPS, HERD, SUGGEST_NOT;
     static {
@@ -89,6 +89,13 @@ final class Fighter {
         LOOT_RANGE = b.comment("How far to look for loot chests").defineInRange("lootRange", 64, 16, 160);
         LOOT_ANY = b.comment("With Lootr installed: also empty ordinary chests, which may belong to somebody").define("lootAnyChest", false);
         BUILD_HOP = b.comment("Teleport around the building site when you're an admin, instead of climbing").define("hopWhileBuilding", true);
+        LOST = b.comment("After a death, offer to get what was lost").define("offerLostThings", true);
+        LOADOUTS = b.comment("Saved loadouts").defineListAllowEmpty(List.of("loadouts"), List::of, o -> o instanceof String);
+        REPLANT = b.comment("Plant a sapling where a tree was cut down").define("replantTrees", true);
+        MEGA_AUTO = b.comment("Build another storage room in the megabase when the chests get full").define("megabaseGrows", true);
+        MEGA_DEEP = b.comment("The megabase goes under the ground instead of on top").define("megabaseUnderground", true);
+        MEGA_STYLE = b.comment("What the megabase is made of: 0 cobblestone, 1 stone bricks, 2 deepslate").defineInRange("megabaseStyle", 0, 0, 2);
+        MEGA_FULL = b.comment("How full the chests get before it builds another storage room, in percent").defineInRange("megabaseFull", 85, 50, 100);
         BUILD_FIRST = b.comment("Collect everything for a building before the first block").define("collectBeforeBuilding", true);
         KIT_PACK = b.comment("Keep the road kit in the Sophisticated Backpack").define("kitInBackpack", true);
         BACKPACK = b.comment("Put things in your Sophisticated Backpack before going home").define("useBackpack", true);
@@ -96,7 +103,7 @@ final class Fighter {
         AURA = b.comment("Hit every hostile mob in reach with each swing").define("hitEverythingInReach", true);
         RANGED = b.comment("Shoot back at archers with a bow, run them down, or take cover").define("fightArchers", true);
         WALL = b.comment("While digging with mobs around, close the gaps with cobblestone or dirt from the hotbar").define("wallIn", true);
-        SPAWNERS = b.comment("AVOID = leave when a spawner is making trouble, BREAK = mine spawners on sight, IGNORE = carry on").defineEnum("spawners", Guard.Spawners.AVOID);
+        SPAWNERS = b.comment("AVOID = leave when a spawner is making trouble, BREAK = mine spawners on sight, IGNORE = carry on, TAKE = bring them home with Silk Touch").defineEnum("spawners", Guard.Spawners.AVOID);
         SMITH = b.comment("Make a sword, armor and a pickaxe at home from the iron and diamonds in your chests, when that beats what it has").define("makeGear", true);
         SMITH_KEEP = b.comment("Iron and diamonds to always leave in the chests, this many of each").defineInRange("makeGearLeave", 16, 0, 100000);
         POTS = b.comment("Harvest ripe botany pots near home on every visit").define("tendBotanyPots", true);
@@ -251,7 +258,7 @@ final class Fighter {
             if (!typing && Door.host(e.getScreen()) && MENU.matches(e.getKeyCode(), e.getScanCode())) { MenuScreen.show("work"); Minecraft.getInstance().setScreen(new MenuScreen(e.getScreen())); e.setCanceled(true); return; }
             if (!typing && Minecraft.getInstance().player != null && PANIC.matches(e.getKeyCode(), e.getScanCode()) && !(e.getScreen() instanceof net.minecraft.client.gui.screens.options.controls.KeyBindsScreen)) { panic(); e.setCanceled(true); }
         });
-        NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> { guardUntil = 0; if (e.getPlayer() != null) { Shift.disconnected(e.getPlayer()); Reconnect.left(Shift.on); } Night.left(); Where.left(); Colony.left(); Routine.end("left the game"); Build.until = 0; Go.newWorld(); Douse.newWorld(); Rut.newWorld(); Team.left(); Base.newWorld(); Stones.newWorld(); Stacks.newWorld(); Hunger.drop(); Craft.quit(); Craft.forget(); Melt.forget(); Infuse.newWorld(); Mend.reset(); Lag.reset(); Dig.newWorld(); Swim.newWorld(); Shore.newWorld(); Shift.reset(); Moves.newWorld(); fighting = paused = warned = held = false; last = null; Eater.eating = false; attackers.clear(); immune.clear(); immuneKinds.clear(); Ranged.reset(); Guard.reset(); hurt.clear(); Trip.clear(); Unstick.newWorld(); Terrain.newWorld(); focus(false); BaritoneLink.reset(); });
+        NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut e) -> { guardUntil = 0; if (e.getPlayer() != null) { Shift.disconnected(e.getPlayer()); Reconnect.left(Shift.on); } Night.left(); Where.left(); Colony.left(); Routine.end("left the game"); Build.until = 0; Mega.newWorld(); Lights.stop(); Pal.stop(); Handy.stop(); Sets.stop(); Replant.newWorld(); Cage.newWorld(); Handy.newWorld(); Ledger.newWorld(); Go.newWorld(); Douse.newWorld(); Rut.newWorld(); Team.left(); Base.newWorld(); Stones.newWorld(); Stacks.newWorld(); Hunger.drop(); Craft.quit(); Craft.forget(); Melt.forget(); Infuse.newWorld(); Mend.reset(); Lag.reset(); Dig.newWorld(); Swim.newWorld(); Shore.newWorld(); Shift.reset(); Moves.newWorld(); fighting = paused = warned = held = false; last = null; Eater.eating = false; attackers.clear(); immune.clear(); immuneKinds.clear(); Ranged.reset(); Guard.reset(); hurt.clear(); Trip.clear(); Unstick.newWorld(); Terrain.newWorld(); focus(false); BaritoneLink.reset(); });
         NeoForge.EVENT_BUS.addListener((RenderLevelStageEvent e) -> { try { Build.draw(e); Base.draw(e); Where.draw(e); } catch (RuntimeException | LinkageError x) { Build.showing = false; Report.crashed(x); } });
         Parts.load(); Jei.hook(); Ideas.hook(); Ideas.sort = Shift::startSort;
         NeoForge.EVENT_BUS.addListener(Fighter::commands); NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock e) -> { try { Base.put(e); } catch (RuntimeException | LinkageError x) { Report.crashed(x); } }); NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock e) -> Where.click(e));
@@ -294,6 +301,7 @@ final class Fighter {
         root.then(Commands.literal("gear").executes(c -> { Shift.gearUp(); return 1; }));
         root.then(Commands.literal("craft").then(Commands.argument("item", net.minecraft.commands.arguments.ResourceLocationArgument.id()).suggests((c, b) -> net.minecraft.commands.SharedSuggestionProvider.suggestResource(Craft.makeable().stream().map(i -> net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(i)), b))
             .executes(c -> craft(c, 1)).then(Commands.argument("amount", IntegerArgumentType.integer(1, 100000)).executes(c -> craft(c, IntegerArgumentType.getInteger(c, "amount"))))));
+        root.then(Commands.literal("stuff").executes(c -> { var q = Minecraft.getInstance().player; if (q != null) say(Handy.fetch(q)); return 1; }));
         root.then(Commands.literal("clear").then(Commands.literal("yes").executes(c -> { Build.answer(Minecraft.getInstance().player, true); return 1; })).then(Commands.literal("no").executes(c -> { Build.answer(Minecraft.getInstance().player, false); return 1; })));
         root.then(Commands.literal("eta").executes(c -> { say(Eta.line().isEmpty() ? "I'm not working right now." : Eta.line() + ". " + Eta.tip()); return 1; }));
         root.then(Commands.literal("team").executes(c -> { say(Team.mates.isEmpty() ? "Nobody else on this PC runs Vanta on this server right now." : String.join(", ", Team.mates.stream().map(m -> m.name() + ": " + m.doing()).toList())); return 1; }));
@@ -323,7 +331,7 @@ final class Fighter {
         }
     }
 
-    static void halt() { Houses.stop(); boolean later = Memo.calm() | Routine.running | Build.until > 0; Routine.end("stopped"); if (Build.until > 0) { Build.until = 0; Memo.done(); } Build.cancelAsk(); if (later && !Shift.on) say("Alright, I won't carry on."); if (Shift.on || Shift.busy()) Shift.stop("Stopped."); else if (guarding()) { unguard(); say("Stopped guarding too."); } else { boolean was = Trip.on() || BaritoneLink.working(); Trip.cancel(true); if (was) guardOn(); } }
+    static void halt() { Houses.stop(); Mega.halt(); Lights.stop(); Pal.stop(); Handy.stop(); Sets.stop(); boolean later = Memo.calm() | Routine.running | Build.until > 0; Routine.end("stopped"); if (Build.until > 0) { Build.until = 0; Memo.done(); } Build.cancelAsk(); if (later && !Shift.on) say("Alright, I won't carry on."); if (Shift.on || Shift.busy()) Shift.stop("Stopped."); else if (guarding()) { unguard(); say("Stopped guarding too."); } else { boolean was = Trip.on() || BaritoneLink.working(); Trip.cancel(true); if (was) guardOn(); } }
     private static int craft(com.mojang.brigadier.context.CommandContext<net.minecraft.commands.CommandSourceStack> c, int n) {
         var id = c.getArgument("item", net.minecraft.resources.ResourceLocation.class); Item i = net.minecraft.core.registries.BuiltInRegistries.ITEM.get(id);
         if (i == Items.AIR || !Craft.makes(i)) { say("I know no recipe for " + id + "."); return 0; }
@@ -364,7 +372,7 @@ final class Fighter {
         else if (!running && oldLostFocus != null) { o.pauseOnLostFocus = oldLostFocus; oldLostFocus = null; }
     }
 
-    private static String doing = "";
+    static String doing = "";
 
     // ---------------------------------------------------------------- when nothing is running
 
@@ -399,7 +407,7 @@ final class Fighter {
         LocalPlayer p = mc.player;
         if (p == null || mc.level == null || mc.gameMode == null) return;
         while (PANIC.consumeClick()) panic();
-        if (p.tickCount % 100 == 33 && Shift.on && Shift.state == Shift.State.WORK && !Shift.build) Scoop.watch(p); Lag.tick(p); Dig.tick(p); Places.tick(p); Craft.read(p); Team.tick(p); Find.tick(p); MapLink.tick(); Eta.tick(p); Build.tick(p); Houses.tick(p); Care.tick(p); Ideas.tick(p); Hunger.tick(p); Shelf.tick(p); Base.tick(p); Base.doors(p);
+        if (p.tickCount % 100 == 33 && Shift.on && Shift.state == Shift.State.WORK && !Shift.build) Scoop.watch(p); Lag.tick(p); Dig.tick(p); Places.tick(p); Craft.read(p); Team.tick(p); Find.tick(p); MapLink.tick(); Eta.tick(p); Build.tick(p); Houses.tick(p); Mega.tick(p); Lights.tick(p); Pal.tick(p); Handy.tick(p); Sets.tick(p); Ledger.tick(p); Care.tick(p); Ideas.tick(p); Hunger.tick(p); Shelf.tick(p); Base.tick(p); Base.doors(p);
         while (KEY.consumeClick()) set(Mode.values()[(MODE.get().ordinal() + 1) % 3]);
         while (RETREAT.consumeClick()) Shift.comeHome();
         while (LOOT.consumeClick()) { if (Shift.on && Shift.loot) Shift.stop("Stopped looting."); else Shift.startLoot(); }
@@ -503,7 +511,7 @@ final class Fighter {
         if (Stones.busy() && Stones.tick(p)) { doing = Stones.describe(); return; }
         if (Rut.tick(p)) return;
         if (Shift.tick(p)) { doing = Shift.describe(); if (BaritoneLink.working()) Unstick.tick(p); return; }
-        doing = Shift.on ? Shift.describe() : Trip.on() ? "walking" : Trip.protect ? shut ? "under cover" : "protecting you" : Trip.guard ? "standing guard" : "watching";
+        doing = Shift.on ? Shift.describe() : Trip.on() ? "walking" : Handy.fetching() ? "getting your things" : Pal.on() ? Pal.line() : Trip.protect ? shut ? "under cover" : "protecting you" : Trip.guard ? "standing guard" : "watching";
         if (Trip.on() || Trip.protect) Trip.tick(p);
         Unstick.tick(p);
     }

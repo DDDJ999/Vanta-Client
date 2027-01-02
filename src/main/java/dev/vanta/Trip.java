@@ -112,7 +112,7 @@ final class Trip {
             return true;
         }
         var o = Minecraft.getInstance().options;
-        if (guard && !protect && !on() && (o.keyUp.isDown() || o.keyDown.isDown() || o.keyLeft.isDown() || o.keyRight.isDown())) {
+        if (guard && !protect && !Pal.on() && !Handy.fetching() && !on() && (o.keyUp.isDown() || o.keyDown.isDown() || o.keyLeft.isDown() || o.keyRight.isDown())) {
             guard = false;
             Fighter.say("You're back in control.");
         }

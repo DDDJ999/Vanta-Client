@@ -138,7 +138,7 @@ final class Team {
             case "start" -> { if (!Shift.on) Shift.start(); }
             case "stop" -> Shift.stop(x[0] + " told me to stop.");
             case "home" -> Shift.comeHome();
-            case "say" -> { String s = x[1].trim().substring(3).trim(); if (s.matches("(?i)(tell|ask|have|both|everyone|everybody|all of you).*")) return; Fighter.say(x[0] + " says: " + s + ". " + Talk.hear(p, s)); } // never passed on again
+            case "say" -> { String s = x[1].trim().substring(3).trim(); if (s.matches("(?i)(tell|ask|have|both|everyone|everybody|all of you).*")) return; Talk.from = x[0]; try { Fighter.say(x[0] + " says: " + s + ". " + Talk.hear(p, s)); } finally { Talk.from = null; } } // never passed on again
             case "list" -> { List<String> l = new ArrayList<>(); for (int i = 1; i < a.length; i++) if (net.minecraft.resources.ResourceLocation.tryParse(a[i]) != null) l.add(a[i]); Fighter.put(Fighter.MINE, l); Fighter.say("I got the block list from " + x[0] + "."); if (Shift.on && !Shift.loot) Shift.again(p); }
             default -> { }
         }

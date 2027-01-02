@@ -47,8 +47,8 @@ final class Pack {
     static void wipe() { ours.clear(); kit.clear(); save(); }
     private static boolean storage(Slot x) { String c = x.getClass().getName().toLowerCase(Locale.ROOT); return !(c.contains("upgrade") || c.contains("craft") || c.contains("result") || c.contains("filter")); }
 
-    static void reset() { load(); clicks.clear(); skip.clear(); tries = 0; last = null; none = full = asked = out = false; mode = kitRest = 0; wornAt = craftAt = -1000; noGrid = false; stashed = 0; wait = 0; }
-    static void abort() { mode = 0; out = false; asked = false; wait = 0; clicks.clear(); last = null; }
+    static void reset() { heating = heatRest = 0; heatAt = -1000; load(); clicks.clear(); skip.clear(); tries = 0; last = null; none = full = asked = out = false; mode = kitRest = 0; wornAt = craftAt = -1000; noGrid = false; stashed = 0; wait = 0; }
+    static void abort() { heating = 0; mode = 0; out = false; asked = false; wait = 0; clicks.clear(); last = null; }
     static boolean busy() { return asked; }
     static int held(Item i) { int n = 0; for (var e : ours.entrySet()) if (e.getKey().item == i) n += e.getValue(); return n; }
     static boolean holding() { load(); return !none && (all || !ours.isEmpty()); }
@@ -119,6 +119,37 @@ final class Pack {
         noGrid = true; crafts = false; close(p); return List.of();
     }
     static void shut(LocalPlayer p) { close(p); }
+
+    // ---------------------------------------------------------------- the smelting upgrade: a furnace that works while it digs
+
+    private static int heatAt = -1000, heatRest, heating, tried; private static boolean heats, hot; private static long hotAt; private static Item melting; static int smelted;
+    private static boolean heater(ItemStack s) { if (s.isEmpty() || !BuiltInRegistries.ITEM.getKey(s.getItem()).getNamespace().equals("sophisticatedbackpacks")) return false; for (var c : s.getComponents()) if (String.valueOf(c.value()).matches("(?s).*sophisticatedbackpacks:(?:auto_)?(?:smelting|blasting)_upgrade.*")) return true; return false; }
+    static boolean heats(LocalPlayer p) { if (Math.abs(p.tickCount - heatAt) >= 60) { heatAt = p.tickCount; heats = false; if (Fighter.BACKPACK.get() && carries(p)) { List<ItemStack> l = new ArrayList<>(p.getInventory().items); l.addAll(p.getInventory().armor); l.addAll(Extras.worn(p, "back")); for (ItemStack s : l) heats |= heater(s); } } return heats && !none; }
+    /** The raw ore there's most of in the bag. Not while it's collecting that for something. */
+    private static Item raw(LocalPlayer p) { Item best = null; int top = 7; for (int i = 0; i < 36; i++) { Item x = p.getInventory().getItem(i).getItem(); if (!Worth.raw(x) || Fighter.KEEP.get().contains(BuiltInRegistries.ITEM.getKey(x).toString())) continue; int n = p.getInventory().countItem(x); if (n > top) { top = n; best = x; } } return best; }
+    /** Input, fuel and output of every furnace in there */
+    private static List<List<Slot>> heaters(LocalPlayer p) {
+        List<List<Slot>> out = new ArrayList<>(); try { var m = p.containerMenu; for (Object c : ((Map<?, ?>) m.getClass().getMethod("getUpgradeContainers").invoke(m)).values()) { if (!c.getClass().getSimpleName().contains("CookingUpgradeContainer")) continue; Object g; try { g = c.getClass().getMethod("getSmeltingLogicContainer").invoke(c); } catch (NoSuchMethodException e) { g = c.getClass().getMethod("getCookingLogicContainer").invoke(c); } List<Slot> l = new ArrayList<>(); for (Object s : (List<?>) g.getClass().getMethod("getCookingSlots").invoke(g)) l.add((Slot) s); if (l.size() >= 3) out.add(l); } }
+        catch (ReflectiveOperationException | ClassCastException e) { RunLog.add("Couldn't use the smelting upgrade: " + e); } return out;
+    }
+    private static Slot bag(LocalPlayer p, java.util.function.Predicate<ItemStack> f) { for (Slot x : p.containerMenu.slots) if (x.container == p.getInventory() && x.getContainerSlot() < 36 && f.test(x.getItem())) return x; return null; }
+    /** Puts raw ore and fuel in, and takes out what's done. True while it's at it. */
+    static boolean smelt(LocalPlayer p) {
+        if (heating == 0) { if (heatRest > 0) { heatRest--; return false; } heatRest = 40; if (asked || none || !Fighter.MELT.get() || Shift.craft || !Worth.ready() || !Gear.handsFree(p) || Gear.free(p) < 2 || !heats(p)) return false;
+            boolean due = hot && System.currentTimeMillis() - hotAt > 60_000; if (!due && (hot || raw(p) == null || Craft.fuelInBag(p) == null)) return false; heating = 1; tried = 0; }
+        if (!opened(p)) { if (none) { heating = 0; none = false; heatRest = 6000; } return heating != 0; } if (++step % Lag.gap() != 0) return true; var m = p.containerMenu; ItemStack held = m.getCarried();
+        List<List<Slot>> all = heaters(p); if (all.isEmpty() || ++tried > 80) { if (held.isEmpty() || tried > 120) { heating = 0; heatRest = 6000; close(p); return false; } }
+        if (!held.isEmpty()) { Slot to = bag(p, s -> ItemStack.isSameItemSameComponents(s, held) && s.getCount() + held.getCount() <= s.getMaxStackSize()); if (to == null) to = bag(p, ItemStack::isEmpty); if (to != null) Gear.click(p, m, to.index, 0, ClickType.PICKUP); return true; }
+        boolean busy = false; for (List<Slot> f : all) { Slot in = f.get(0), fuel = f.get(1), out = f.get(2);
+            if (out.hasItem() && bag(p, ItemStack::isEmpty) != null) { smelted += out.getItem().getCount(); Gear.click(p, m, out.index, 0, ClickType.PICKUP); return true; }
+            Item r = in.hasItem() ? in.getItem().getItem() : raw(p); if (r != null && (!in.hasItem() || in.getItem().getCount() <= 32)) { Slot from = bag(p, s -> s.is(r)); if (from != null && in.mayPlace(from.getItem()) && (in.hasItem() || p.getInventory().countItem(r) > 7)) { lift(p, from, in); hot = busy = true; return true; } }
+            if (in.hasItem() && (!fuel.hasItem() || fuel.getItem().getCount() < 2)) { Item c = Craft.fuelInBag(p); Slot from = c == null || fuel.hasItem() && !fuel.getItem().is(c) ? null : bag(p, s -> s.is(c)); if (from != null) { int need = (int) Math.ceil(in.getItem().getCount() / Math.max(0.1, Craft.burns(c))); Gear.click(p, m, from.index, 0, ClickType.PICKUP); for (int i = 0; i < Math.min(8, Math.min(need, m.getCarried().getCount())); i++) Gear.click(p, m, fuel.index, 1, ClickType.PICKUP); return true; } }
+            busy |= in.hasItem(); }
+        hot = busy; hotAt = System.currentTimeMillis(); heating = 0; heatRest = 200; close(p); return false;
+    }
+    /** For the test */
+    static String why(LocalPlayer p) { return "heating " + heating + " rest " + heatRest + " asked " + asked + " none " + none + " ready " + Worth.ready() + " free " + Gear.handsFree(p) + " raw " + raw(p) + " fuel " + Craft.fuelInBag(p) + " hot " + hot + " craft " + Shift.craft + " tried " + tried + " " + p.containerMenu.getClass().getSimpleName(); }
+    private static void lift(LocalPlayer p, Slot from, Slot to) { Gear.click(p, p.containerMenu, from.index, 0, ClickType.PICKUP); Gear.click(p, p.containerMenu, to.index, 0, ClickType.PICKUP); }
 
     /** Moves spare things from the bag into the backpack. True while it's at it. */
     static boolean stash(LocalPlayer p, Set<Item> own) {

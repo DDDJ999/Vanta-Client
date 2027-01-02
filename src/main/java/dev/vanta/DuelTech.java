@@ -46,14 +46,14 @@ final class DuelTech {
         // the shield goes up right after the own hit and comes down before the next
         boolean shield = p.getOffhandItem().getItem() instanceof ShieldItem && !p.getCooldowns().isOnCooldown(p.getOffhandItem().getItem());
         if (raised && (left <= 1 || d > 5.5 || axe(t) || !p.isUsingItem())) lower();
-        if (shield && !raised && !p.isUsingItem() && left >= 7 && d < 5 && !axe(t)) { if (Minecraft.getInstance().gameMode.useItem(p, InteractionHand.OFF_HAND).consumesAction()) { raised = true; blocks++; Minecraft.getInstance().options.keyUse.setDown(true); } }
+        if (shield && Coach.now.guard() && !raised && !p.isUsingItem() && left >= 7 && d < 5 && !axe(t)) { if (Minecraft.getInstance().gameMode.useItem(p, InteractionHand.OFF_HAND).consumesAction()) { raised = true; blocks++; Minecraft.getInstance().options.keyUse.setDown(true); } }
         boolean web = web(p, t, d);
         boolean open = p.level().noCollision(p, p.getBoundingBox().move(0, 0.6, 0)) && !p.isInWater() && !p.onClimbable(), air = !p.onGround(), falls = air && p.fallDistance > 0, held = web || broke < 90 && !t.isBlocking();
         if (hurt && !air && since > 2) { jump = true; resets++; } // jumping the moment a hit lands takes most of the push away
         // where to stand
         if (since <= 3) { forward = d < 2.9 && Duel.safe(p, -1, 0) ? -1 : 0; if (since == 1 && p.getRandom().nextInt(3) > 0) side = -side; }
         else if (since <= 5 && left > 1) forward = 0;
-        else if (web && left > 4) { forward = d < reach + 0.4 && Duel.safe(p, -1, 0) ? -1 : 0; } else if (left > 5) { if (d < reach + 0.5) forward = Duel.safe(p, -1, 0) ? -1 : 0; else if (d > reach + 1.5) go(p, d); }
+        else if (web && left > 4) { forward = d < reach + 0.4 && Duel.safe(p, -1, 0) ? -1 : 0; } else if (left > (Coach.now.press() ? 8 : 5)) { double far = Coach.now.space(); if (d < reach + 0.5 + far) forward = Duel.safe(p, -1, 0) ? -1 : 0; else if (d > reach + 1.5 + far) go(p, d); }
         else go(p, d);
         if (since % 23 == 22 && p.getRandom().nextBoolean()) side = -side;
         if (Duel.CIRCLE.get() && d < 6) { if (p.horizontalCollision || !Duel.safe(p, 0, side)) side = -side; strafe = Duel.safe(p, 0, side) ? side * (d > reach ? 0.9f : 0.6f) : 0; }

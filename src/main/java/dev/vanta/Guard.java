@@ -17,7 +17,7 @@ import net.minecraft.world.phys.*;
 
 /** Thinks about mobs before they arrive: spots spawners, and walls the player in while there's digging to do. */
 final class Guard {
-    enum Spawners { AVOID, BREAK, IGNORE }
+    enum Spawners { AVOID, BREAK, IGNORE, TAKE }
     private static int rest, step, old = -1; private static final Deque<BlockPos> todo = new ArrayDeque<>();
     static int walls;
 

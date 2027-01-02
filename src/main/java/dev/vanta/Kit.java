@@ -13,20 +13,22 @@ import net.minecraft.world.item.*;
 final class Kit {
     static final String LOGS = "#minecraft:logs";
     record Entry(String id, int n) {
-        boolean is(ItemStack s) { return !s.isEmpty() && (id.equals(LOGS) ? s.is(ItemTags.LOGS) : s.is(item())); }
+        boolean is(ItemStack s) { return !s.isEmpty() && (id.equals(LOGS) ? s.is(ItemTags.LOGS) : s.is(item()) && (!s.isDamageableItem() || Gear.works(s))); }
         Item item() { if (id.equals(LOGS)) return Items.OAK_LOG; var r = ResourceLocation.tryParse(id); return r == null ? Items.AIR : BuiltInRegistries.ITEM.get(r); }
         String name() { return id.equals(LOGS) ? "Logs, any kind" : new ItemStack(item()).getHoverName().getString(); }
     }
     private static List<? extends String> from; private static List<Entry> list = List.of();
     static List<Entry> list() {
-        if (Pots.shopping != null) return Pots.shopping;
+        if (Pots.shopping != null) return Pots.shopping; List<Entry> young = Replant.kit(); if (!young.isEmpty()) { List<Entry> l = new ArrayList<>(chosen()); for (Entry y : young) if (l.stream().noneMatch(e -> e.id.equals(y.id))) l.add(y); return l; } return chosen();
+    }
+    private static List<Entry> chosen() {
         var raw = Fighter.KIT_LIST.get();
         if (raw != from) { from = raw; List<Entry> l = new ArrayList<>(); for (String s : raw) { int i = s.lastIndexOf('='); if (i > 0) try { Entry e = new Entry(s.substring(0, i), Integer.parseInt(s.substring(i + 1).trim())); if (e.item() != Items.AIR) l.add(e); } catch (NumberFormatException x) { /* a line someone mistyped */ } } list = l; }
         return list;
     }
     static void set(String id, int n) {
         List<String> l = new ArrayList<>(); boolean there = false;
-        for (Entry e : list()) if (e.id.equals(id)) { there = true; if (n >= 0) l.add(id + "=" + n); } else l.add(e.id + "=" + e.n);
+        for (Entry e : chosen()) if (e.id.equals(id)) { there = true; if (n >= 0) l.add(id + "=" + n); } else l.add(e.id + "=" + e.n);
         if (!there && n >= 0) l.add(id + "=" + n);
         Fighter.put(Fighter.KIT_LIST, l);
     }

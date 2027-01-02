@@ -100,7 +100,7 @@ final class Sorter {
     private static void note(LocalPlayer p) {
         Box b = new Box(); b.label = Shelf.label(at); for (Slot s : p.containerMenu.slots) if (s.container != p.getInventory()) { if (!s.hasItem()) b.empty++; else { int n = Shelf.free(p, p.containerMenu, s); if (s.mayPickup(p)) b.has.merge(s.getItem().getItem(), n, Integer::sum); int more = s.getMaxStackSize(s.getItem()) - s.getItem().getCount(); if (more > 0 && s.getItem().isComponentsPatchEmpty()) b.spare.merge(s.getItem().getItem(), more, Integer::sum); } } Box old = boxes.put(at, b); loose.clear();
         if (old != null && b.empty > old.empty) for (Iterator<String> i = full.iterator(); i.hasNext(); ) { String f = i.next(); if (!f.endsWith("" + at)) continue; i.remove(); String n = f.substring(0, f.indexOf('@') + 1); tried.removeIf(t -> t.startsWith(n)); } // there's room now, so what was turned away gets another chance
-        Stacks.look(p, at); Where.look(p, at);
+        Stacks.look(p, at); Mega.saw(p, at); Where.look(p, at);
     }
     private static String name(ItemStack s) { return net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(s.getItem()) + "@"; }
     private static boolean ours(LocalPlayer p, int i) { return mine[i] && !p.getInventory().getItem(i).isEmpty(); }

@@ -8,7 +8,7 @@ Vanta plays on while you're away: it mines with Baritone, fights, eats, crafts, 
 
 | | |
 |---|---|
-| Version | 4.0.2.10 |
+| Version | 4.1 |
 | Minecraft | 1.21.1 |
 | Loader | NeoForge 21.1.100 or newer |
 | Java | 21 |
@@ -19,7 +19,21 @@ It's client-only, so the server doesn't need it. JourneyMap, JEI, FTB Ultimine, 
 
 ## Status
 
-In development. 4.0.2.10 passed its tests in a small test game (looting with Lootr could not be tested there) and hasn't been played in the full modpack yet.
+In development. 4.1 passed its tests in a small test game and hasn't been played in the full modpack yet. Not tested there: looting with Lootr, picking up spawners with the real mod, and the fight coach with a real AI.
+
+New in 4.1:
+
+- **Megabase**: rooms on a grid with roads between them, dug into the rock or on flat land. Storage rooms, workshops and machine halls. When the chests are 85% full it builds the next storage room by itself. `vanta build a megabase`, `vanta add a workshop`, or click a plot on the map under Build.
+- **New menu**: eight groups that open up, a start page with the things you do most, and a search for any button or setting.
+- **Loadouts**: save what you carry under a name and get the whole set back with one click. `vanta get my mining set`.
+- **Base overview**: how full the chests are, what runs low and when it's gone, what piles up, what takes the most room.
+- **Light up**: finds every dark spot you can walk to and puts torches there. `vanta light up my base`.
+- **Follow me**: your other account comes along, fights, picks things up and takes them home when its bag is full.
+- **Get my stuff**: goes back to where you died and picks up your things.
+- **Fight coach** (own servers only): picks one of five ways to fight, with the AI on your own PC or by what worked before.
+- **Spawners**: "Take along" brings them home with Silk Touch in packs that allow it. It keeps away from trial chambers.
+- Plants a sapling where it cut a tree, smelts raw ore in a backpack with a smelting upgrade, and can go and get flowers.
+- `vanta again` repeats your last order.
 
 New in 4.0.2.10:
 

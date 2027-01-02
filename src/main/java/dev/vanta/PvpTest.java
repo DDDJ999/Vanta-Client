@@ -111,7 +111,7 @@ public class PvpTest {
         }
     }
     // ---- a sparring partner that fights back: runs at you, strafes, hits at full charge, blocks between hits when it has a shield
-    static int round, mine, theirs, air; static volatile float dealt, taken; static final String[] NAME = {"old, sword", "new, sword", "old, against a shield", "new, against a shield", "new, own shield", "new, cobweb", "new, mace and wind charges", "new, sprint hits only", "new, critical when close"}; static final float[] D = new float[9], T = new float[9]; static boolean live;
+    static int round, mine, theirs, air; static volatile float dealt, taken; static final String[] NAME = {"old, sword", "new, sword", "old, against a shield", "new, against a shield", "new, own shield", "new, cobweb", "new, mace and wind charges", "new, sprint hits only", "new, critical when close", "with the coach"}; static final float[] D = new float[10], T = new float[10]; static boolean live;
     static void kit(ServerPlayer q, boolean shield) { q.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.DIAMOND_HELMET)); q.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.DIAMOND_CHESTPLATE)); q.setItemSlot(EquipmentSlot.LEGS, new ItemStack(Items.DIAMOND_LEGGINGS)); q.setItemSlot(EquipmentSlot.FEET, new ItemStack(Items.DIAMOND_BOOTS)); q.setItemSlot(EquipmentSlot.OFFHAND, shield ? new ItemStack(Items.SHIELD) : ItemStack.EMPTY); }
     static void foeTick(ServerPlayer me, boolean shield) {
         for (Object x; (x = ch.outboundMessages().poll()) != null; ) { if (x instanceof net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket m && m.getId() == foe.getId()) foe.setDeltaMovement(m.getXa(), m.getYa(), m.getZa()); }
@@ -126,7 +126,7 @@ public class PvpTest {
     static void spar(int s, net.minecraft.client.player.LocalPlayer p, ServerLevel l) {
         var srv = l.getServer(); int k = s % 700, n = s / 700 + Integer.getInteger("vanta.round", 0); if (n >= NAME.length) { if (phase == 20) { for (int i = 0; i < NAME.length; i++) ShiftTest.log("spar " + NAME[i] + ": gave " + D[i] + ", took " + T[i]);
             check(D[1] / Math.max(1, T[1]) > 1.5f * D[0] / Math.max(1, T[0]), "the new way trades better: " + D[1] + ":" + T[1] + " against " + D[0] + ":" + T[0]); check(D[3] / Math.max(1, T[3]) > D[2] / Math.max(1, T[2]), "and against a shield: " + D[3] + ":" + T[3] + " against " + D[2] + ":" + T[2]); off(); ShiftTest.done(); phase = 99; } return; }
-        boolean sh = n == 2 || n == 3;
+        boolean sh = n == 2 || n == 3; if (k == 2) { Duel.put(Duel.COACH, n == NAME.length - 1); Coach.reset(); }
         if (k == 1) { live = false; Duel.put(Duel.WHO, Duel.Who.OFF); srv.execute(() -> { var me = l.players().stream().filter(q -> q != foe).findFirst().get(); for (BlockPos q : BlockPos.betweenClosed(o.offset(-30, 0, -30), o.offset(30, 2, 30))) if (!l.getBlockState(q).isAir()) l.setBlockAndUpdate(q, Blocks.AIR.defaultBlockState());
             Item[] hot = n == 3 ? new Item[]{Items.DIAMOND_SWORD, Items.DIAMOND_AXE} : n == 2 ? new Item[]{Items.DIAMOND_SWORD, Items.DIAMOND_AXE} : n == 5 ? new Item[]{Items.DIAMOND_SWORD, Items.COBWEB} : n == 6 ? new Item[]{Items.DIAMOND_SWORD, Items.MACE, Items.WIND_CHARGE} : new Item[]{Items.DIAMOND_SWORD};
             dress(me, hot); kit(me, n == 4); base(me, .5, .5); put(0.5, 7); dress(foe, Items.DIAMOND_SWORD); kit(foe, sh); foe.getInventory().selected = 0; foe.setDeltaMovement(Vec3.ZERO); foe.setOnGround(true); }); }

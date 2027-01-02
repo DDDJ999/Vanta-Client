@@ -384,6 +384,7 @@ final class Craft {
     // ---------------------------------------------------------------- where raw things come from
 
     private static final Map<Item, List<Block>> source = new java.util.concurrent.ConcurrentHashMap<>(); private static volatile List<Block> ores;
+    private static boolean flower(Item k) { net.minecraft.world.level.block.state.BlockState s = Block.byItem(k).defaultBlockState(); return BuiltInRegistries.ITEM.getKey(k).getNamespace().equals("minecraft") && (s.is(BlockTags.SMALL_FLOWERS) || s.is(BlockTags.TALL_FLOWERS)) && k != Items.WITHER_ROSE && k != Items.TORCHFLOWER && k != Items.PITCHER_PLANT; }
     /** Blocks that give this when they're mined, found in nature. Empty when it can't be mined. */
     static List<Block> source(Item i) {
         return source.computeIfAbsent(i, k -> {
@@ -394,7 +395,7 @@ final class Craft {
                 Items.GLOWSTONE_DUST, List.of(Blocks.GLOWSTONE), Items.QUARTZ, List.of(Blocks.NETHER_QUARTZ_ORE), Items.AMETHYST_SHARD, List.of(Blocks.AMETHYST_CLUSTER), Items.MELON_SLICE, List.of(Blocks.MELON), Items.SNOWBALL, List.of(Blocks.SNOW));
             if (easy.containsKey(k)) return easy.get(k);
             Block crop = Map.of(Items.CARROT, Blocks.CARROTS, Items.POTATO, Blocks.POTATOES, Items.BEETROOT, Blocks.BEETROOTS, Items.BEETROOT_SEEDS, Blocks.BEETROOTS, Items.WHEAT, Blocks.WHEAT, Items.NETHER_WART, Blocks.NETHER_WART, Items.SWEET_BERRIES, Blocks.SWEET_BERRY_BUSH, Items.COCOA_BEANS, Blocks.COCOA).get(k); if (crop != null) return List.of(crop);
-            if (k == Items.WHEAT_SEEDS) return List.of(Blocks.SHORT_GRASS, Blocks.TALL_GRASS); if (k == Items.BROWN_MUSHROOM || k == Items.RED_MUSHROOM || k == Items.DANDELION || k == Items.POPPY) return List.of(Block.byItem(k));
+            if (k == Items.WHEAT_SEEDS) return List.of(Blocks.SHORT_GRASS, Blocks.TALL_GRASS); if (k == Items.BROWN_MUSHROOM || k == Items.RED_MUSHROOM || flower(k)) return List.of(Block.byItem(k));
             if (path.endsWith("_sapling")) { ResourceLocation at = BuiltInRegistries.ITEM.getKey(k); Block b = BuiltInRegistries.BLOCK.get(ResourceLocation.fromNamespaceAndPath(at.getNamespace(), path.replace("_sapling", "_leaves"))); if (b != Blocks.AIR) return List.of(b); }
             if (Set.of(Items.SAND, Items.RED_SAND, Items.GRAVEL, Items.NETHERRACK, Items.SOUL_SAND, Items.SOUL_SOIL, Items.END_STONE, Items.OBSIDIAN, Items.ANDESITE, Items.DIORITE, Items.GRANITE, Items.TUFF, Items.BASALT, Items.BLACKSTONE, Items.CALCITE, Items.CACTUS, Items.SUGAR_CANE, Items.BAMBOO, Items.PUMPKIN, Items.MAGMA_BLOCK, Items.ICE, Items.MOSS_BLOCK).contains(k)) return List.of(Block.byItem(k));
             if (ores == null) { List<Block> o = new ArrayList<>(); for (Block b : BuiltInRegistries.BLOCK) if (Places.ore(b)) o.add(b); ores = o; }

@@ -3,7 +3,7 @@ loaderVersion="[4,)"
 license="MIT"
 [[mods]]
 modId="vanta"
-version="4.0.2.11"
+version="4.1"
 displayName="Vanta"
 description='''Client-side. A bot that works while you are away: mines with Baritone, fights, eats, unloads at home and gets out of trouble. Press Right Shift or type /vanta.'''
 [[dependencies.vanta]]

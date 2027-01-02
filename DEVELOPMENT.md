@@ -12,7 +12,9 @@
 | Chat commands | `Talk` |
 | Local AI (Ollama): asking it, solving problems, pictures | `Brain`, `Solve`, `Eyes` |
 | Log, Discord, reports | `RunLog`, `Report`, `Night` |
-| Two games on one PC | `Team`, `Colony` |
+| Two games on one PC | `Team`, `Colony`, `Pal` |
+| Building | `Build`, `Houses`, `Mega`, `Lights` |
+| Keeping order | `Shelf`, `Sorter`, `Stock`, `Sets`, `Ledger`, `Clean` |
 | Menu | `MenuScreen` |
 | PvP, own servers only | `Duel*`, `Parts` |
 
@@ -42,6 +44,14 @@ Classes ending in `Test` play through a job in a real game. They're left out of 
 ## Branches
 
 Work on a branch of your own and open a pull request into `main`.
+
+## New in 4.1
+
+- `Mega`: the whole grid follows from one function, `at()`. A room's blueprint is a piece cut out of it (`print()`), so neighbours always fit. The plan is in `.vanta/megabase-<server>.txt`, shared by both games. `Build` does the work; a print with `deep` is dug from the side that's open already (`junk()`), and `picks()` packs enough pickaxes.
+- `Lights`: a blueprint made only of torches. `Pal`: going along with somebody. `Handy`: lost things. `Sets`: loadouts, fetched as `Pots.shopping`. `Ledger`: snapshots of the chests. `Cage`: spawners. `Replant`. `Coach`: sets `DuelTech.style` and the distances, never anything that keeps the player alive.
+- `Pack.smelt()`: slots 0, 1 and 2 of the smelting upgrade are input, fuel and output.
+- `MenuScreen`: the side list is `GROUPS`. A new page needs an entry in `TABS`, one in `groups()` and a case in `build()`. The search goes through all pages once (`scan()`), so new buttons are found by themselves.
+- Tests: `game.sh mega` (`-Dvanta.top=true`, `-Dvanta.nohop=true`, `-Dvanta.worn=true`, `-Dvanta.seed=N`), `game.sh small`, `making` phase 16, `ui` takes a picture of every page.
 
 ## New in 4.0.2.11
 

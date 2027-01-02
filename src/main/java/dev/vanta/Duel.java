@@ -25,13 +25,13 @@ final class Duel {
     enum Who { OFF, BACK, ALL }
     static final ModConfigSpec SPEC; static final ModConfigSpec.EnumValue<Who> WHO; static final ModConfigSpec.ConfigValue<List<? extends String>> SERVERS, FRIENDS, OWN;
     static final ModConfigSpec.IntValue PUSH;
-    static final ModConfigSpec.BooleanValue CRIT, TECH, WEB, MACE, CIRCLE, CHASE, ARMOR, APPLE, BOW, DODGE, CRYSTAL, ANCHOR, SHELL, PLAYERS, TAGS, MOBS, LINES, CHESTS, DROPS, ORES, PATH, EDGE, BRIDGE, SPRINT, SOFT, WATER, WINGS;
+    static final ModConfigSpec.BooleanValue CRIT, TECH, COACH, WEB, MACE, CIRCLE, CHASE, ARMOR, APPLE, BOW, DODGE, CRYSTAL, ANCHOR, SHELL, PLAYERS, TAGS, MOBS, LINES, CHESTS, DROPS, ORES, PATH, EDGE, BRIDGE, SPRINT, SOFT, WATER, WINGS;
     static {
         var b = new ModConfigSpec.Builder(); WHO = b.comment("Which players it fights").defineEnum("fight", Who.OFF);
         SERVERS = b.comment("Servers that belong to the player. The PvP part works only there").defineListAllowEmpty(List.of("servers"), List::of, o -> o instanceof String); FRIENDS = b.comment("Never attacked").defineListAllowEmpty(List.of("friends"), List::of, o -> o instanceof String);
         OWN = b.comment("The player's other accounts, seen playing on this PC. Never attacked").defineListAllowEmpty(List.of("ownAccounts"), List::of, o -> o instanceof String);
         PUSH = b.comment("How much of a knock it takes, in percent").defineInRange("knockback", 100, 0, 100);
-        CRIT = b.define("criticalHits", true); TECH = b.define("proMoves", true); WEB = b.define("cobwebs", true); MACE = b.define("windChargeMace", true); CIRCLE = b.define("circle", true); CHASE = b.define("chase", false); ARMOR = b.define("autoArmor", true); APPLE = b.define("goldenApples", true); BOW = b.define("shoot", true); DODGE = b.define("dodgeArrows", false); CRYSTAL = b.define("crystals", false); ANCHOR = b.define("anchors", false); SHELL = b.define("shell", false);
+        CRIT = b.define("criticalHits", true); TECH = b.define("proMoves", true); COACH = b.comment("Change the way it fights to suit who it fights, with the local AI when there is one").define("coach", true); WEB = b.define("cobwebs", true); MACE = b.define("windChargeMace", true); CIRCLE = b.define("circle", true); CHASE = b.define("chase", false); ARMOR = b.define("autoArmor", true); APPLE = b.define("goldenApples", true); BOW = b.define("shoot", true); DODGE = b.define("dodgeArrows", false); CRYSTAL = b.define("crystals", false); ANCHOR = b.define("anchors", false); SHELL = b.define("shell", false);
         PLAYERS = b.define("seePlayers", false); TAGS = b.define("nameTags", false); MOBS = b.define("seeMobs", false); LINES = b.define("lines", false); CHESTS = b.define("seeChests", false); DROPS = b.define("seeItems", false); ORES = b.define("seeOres", false); PATH = b.define("arrowPath", false);
         EDGE = b.define("safeEdges", false); BRIDGE = b.define("bridge", false); SPRINT = b.define("alwaysSprint", false); SOFT = b.define("noFallDamage", false); WATER = b.define("walkOnWater", false); WINGS = b.define("elytraBoost", false);
         SPEC = b.build();
@@ -49,6 +49,7 @@ final class Duel {
         Parts.opts.add(new Parts.Opt("Fight", "Fight players", "When hit: only those who hurt you in the last half minute. Everyone: whoever comes close. Friends, your team and your other account are never attacked.", () -> WHO.get() != Who.OFF, () -> switch (WHO.get()) { case OFF -> "Off"; case BACK -> "When hit"; case ALL -> "Everyone"; }, d -> put(WHO, Who.values()[Math.floorMod(WHO.get().ordinal() + d, 3)])));
         Parts.opts.add(new Parts.Opt("Fight", "Knockback", "How much of a knock you take. 100% is normal.", () -> PUSH.get() < 100, () -> PUSH.get() + "%", d -> put(PUSH, Math.floorMod(PUSH.get() / 25 - d, 5) * 25)));
         opt("Fight", "Pro moves", "Fights like good players do: a full hit, let go of W, step back out of their reach, go in again. Opens shields with an axe, blocks between hits and jumps when it gets hit. Off: the old way.", TECH); opt("Fight", "Cobwebs", "Puts a cobweb from the hotbar at the feet of somebody who's losing and runs away.", WEB); opt("Fight", "Mace from above", "Goes up on a wind charge and comes down with the mace. Needs both in the hotbar.", MACE);
+        opt("Fight", "AI coach", "Watches how the other one fights and changes its own way to suit, every few seconds. It asks the AI on your PC when that's on, and otherwise goes by what worked before. What it learns about each player is kept.", COACH);
         opt("Fight", "Critical hits", "Jumps in time and hits on the way down, for half as much damage again.", CRIT); opt("Fight", "Circle them", "Keeps moving around whoever it fights, as long as you don't press a key yourself. Never off an edge or into lava.", CIRCLE);
         opt("Fight", "Go after them", "Runs to them when the way is clear. Off: it only fights who comes to you.", CHASE); opt("Fight", "Shoot", "Bow or crossbow at a distance, aimed ahead of somebody who's moving.", BOW);
         opt("Fight", "Dodge arrows", "Steps out of the way of arrows that would hit.", DODGE); opt("Fight", "Best armor", "Puts on better armor from your bag while fighting.", ARMOR);
@@ -104,7 +105,7 @@ final class Duel {
     /** True while there's somebody to fight. The normal fighting code waits meanwhile. */
     static boolean tick(LocalPlayer p) {
         clear(); Parts.eating = false; if (WHO.get() == Who.OFF || !allowed(p) || DuelSight.free() || p.isDeadOrDying()) { if (foe != null) DuelTech.reset(); foe = null; DuelBow.stop(p); return false; }
-        hurt(p); Player was = foe; foe = find(p); if (foe != was) DuelTech.reset(); if (foe == null) { DuelBow.stop(p); DuelBoom.idle(); return false; }
+        hurt(p); Player was = foe; foe = find(p); if (foe != was) DuelTech.reset(); if (foe == null) { if (was != null) Coach.reset(); DuelBow.stop(p); DuelBoom.idle(); return false; }
         Player t = foe; double d = gap(p, t); boolean sees = p.hasLineOfSight(t); Parts.doing = "fighting " + t.getGameProfile().getName() + ", " + (int) Math.ceil(t.getHealth() + t.getAbsorptionAmount()) + " health";
         Eater.totem(p); if (ARMOR.get()) armor(p);
         if (apple(p)) { DuelTech.lower(); Parts.eating = true; DuelBow.stop(p); steering = true; if (d < 6) { Fighter.look(p, t.getEyePosition()); forward = safe(p, -1, 0) ? -1 : 0; } return true; }
@@ -113,7 +114,7 @@ final class Duel {
         if ((CRYSTAL.get() || ANCHOR.get()) && d < 9 && DuelBoom.tick(p, t)) { move(p, t, d); return true; }
         if (d > 5 && BOW.get() && DuelBow.tick(p, t)) { steering = true; side = CIRCLE.get() && safe(p, 0, way) ? way * 0.6f : 0; if (side == 0) way = -way; return true; }
         DuelBow.stop(p); if (d > 9 && !CHASE.get()) return false;
-        if (TECH.get()) { steering = true; DuelTech.tick(p, t, d); forward = DuelTech.forward; side = DuelTech.strafe; jump = DuelTech.jump; run = DuelTech.sprint; return true; }
+        if (TECH.get()) { steering = true; Coach.tick(p, t, d); DuelTech.tick(p, t, d); forward = DuelTech.forward; side = DuelTech.strafe; jump = DuelTech.jump; run = DuelTech.sprint; return true; }
         melee(p, t, d); move(p, t, d); return true;
     }
     /** From the eyes to the nearest point of the other one: that's what the reach is measured to */

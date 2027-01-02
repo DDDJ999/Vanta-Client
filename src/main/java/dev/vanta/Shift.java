@@ -597,7 +597,10 @@ final class Shift {
             p.setXRot(10); p.setYRot(p.getYRot() + 180); if (!Gear.dropJunk(p, own, wanted)) { tossing = false; tossedAt = tick; } return false;
         }
         if (!Road.busy() && !(loot && Loot.open()) && !Fighter.fighting && Pack.kit(p)) { note = "seeing to my kit"; return loot; }
+        if (!Road.busy() && !(loot && Loot.open()) && !Fighter.fighting && Pack.smelt(p)) { note = "smelting in the backpack"; return loot; }
         if (Pack.busy() && !Road.busy()) { Pack.stash(p, own); return loot; }
+        if (!loot && !craft && !build && Cage.tick(p, tick)) return true;
+        if (!Fighter.fighting && Replant.tick(p)) return true;
         if (Road.tick(p)) return true;
         String need = null;
         if (Gear.free(p) <= (loot ? 1 : 2) && !(loot && Loot.open())) {
@@ -661,7 +664,8 @@ final class Shift {
         if (tick % 40 == 9) { Team.Mate m = Team.crowding(p); if (m != null) { near++; note = "giving " + m.name() + " some room"; RunLog.add(m.name() + " is mining " + (int) m.from(p) + " blocks away, so I'm moving off"); BlockPos b = Team.apart(p, m, near); errand = b; errandItem = 0; errandTime = 1200; BaritoneLink.command("cancel"); BaritoneLink.command("goto " + b.getX() + " " + b.getZ()); return true; } else if (tick % 2400 == 9) near = 0; }
         if (tick % 40 == 0) Dig.mark(p);
         if (tick % 40 == 0 && hurtFor == 0 && !Fighter.fighting && p.onGround() && !Trouble.close(Home.Spot.of(p))) Trouble.crumb(p);
-        if (tick % 40 == 0 && Fighter.SPAWNERS.get() == Guard.Spawners.AVOID && Guard.near(p, 12).size() >= 2) {
+        if (tick % 40 == 10 && Fighter.SPAWNERS.get() != Guard.Spawners.IGNORE && Cage.trial(p, 14) != null) { moveOn(p, "There's a trial chamber here"); return true; }
+        if (tick % 40 == 0 && (Fighter.SPAWNERS.get() == Guard.Spawners.AVOID || Fighter.SPAWNERS.get() == Guard.Spawners.TAKE && Cage.unfit(p) != null) && Guard.near(p, 12).size() >= 2) {
             var sp = Guard.spawners(p, 14);
             if (!sp.isEmpty()) { Waypoints.save("Spawner " + sp.get(0).toShortString(), new Home.Spot(p.level().dimension().location().toString(), sp.get(0)), 0xFF8040); moveOn(p, sp.size() + (sp.size() == 1 ? " spawner is" : " spawners are") + " making mobs here"); return true; }
         }
@@ -786,7 +790,7 @@ final class Shift {
         }
         if (build && !craft) {
             String r = Build.home(p); if (r == null) { note = "packing blocks"; return; }
-            if (r.startsWith("later:")) { Build.later(p, r.substring(6)); return; }
+            if (r.startsWith("later:") && solve(p, "build", "The building can't go on: " + r.substring(6))) return; if (r.startsWith("later:")) { Build.later(p, r.substring(6)); return; }
             if (!r.equals("go")) { finish = r; build = false; Build.stop(); } else work = Build.spot;
         }
         if (!potted && !craft && !build && (pots == 1 || on && Fighter.POTS.get()) && Pots.here()) {

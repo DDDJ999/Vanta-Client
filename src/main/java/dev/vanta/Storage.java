@@ -277,7 +277,7 @@ final class Storage {
         if (linger++ < 4) return;
         if (looks++ < 3 && Gear.free(p) > 0) for (Slot s : m.slots) if (s.container != p.getInventory() && s.hasItem() && s.mayPickup(p) && wants(p, s.getItem()) && Gear.top(p, m, s.getItem())) { takeAt = 1; linger = 0; return; }
         if (Gear.free(p) == 0 && again.add(at.pos())) for (Slot s : m.slots) if (s.container != p.getInventory() && s.hasItem() && wants(p, s.getItem()) && Gear.top(p, m, s.getItem())) { later.add(at.pos()); break; }
-        Smith.look(p, at.pos()); Kit.look(p, at.pos()); Craft.look(p, at.pos()); Stacks.look(p, at.pos());
+        Smith.look(p, at.pos()); Kit.look(p, at.pos()); Craft.look(p, at.pos()); Stacks.look(p, at.pos()); Mega.saw(p, at.pos());
         drop(p);
     }
     private static final Set<BlockPos> again = new HashSet<>(), later = new HashSet<>();
